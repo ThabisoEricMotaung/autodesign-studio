@@ -1,14 +1,17 @@
 'use client';
 
-import { createContext, useCallback, useContext, useState, useRef, useEffect, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useState, useRef, useEffect, type CSSProperties, type RefObject } from 'react';
 import { toPng } from 'html-to-image';
 import jsPDF from 'jspdf';
+import DarkDropdown from './DarkDropdown';
 
 interface FlyerData {
   header: string;
   headline: string;
   details: string;
   cta: string;
+  imagePrompt?: string;
+  sourcePrompt?: string;
   imageUrl?: string;
 }
 
@@ -45,6 +48,38 @@ interface ExportFormatConfig {
   previewWidth: number;
   previewHeight: number;
 }
+
+type FlyerTypographyVars = CSSProperties & {
+  '--flyer-header-size': string;
+  '--flyer-headline-size': string;
+  '--flyer-detail-size': string;
+  '--flyer-cta-size': string;
+  '--flyer-content-x': string;
+  '--flyer-content-top': string;
+  '--flyer-content-bottom': string;
+  '--flyer-stack-gap': string;
+  '--flyer-cta-gap': string;
+  '--flyer-cta-x': string;
+  '--flyer-cta-y': string;
+  '--flyer-headline-leading': string;
+  '--flyer-detail-leading': string;
+};
+
+type FlyerTypographyScale = {
+  header: number;
+  headline: number;
+  detail: number;
+  cta: number;
+  contentX: number;
+  contentTop: number;
+  contentBottom: number;
+  stackGap: number;
+  ctaGap: number;
+  ctaX: number;
+  ctaY: number;
+  headlineLeading: string;
+  detailLeading: string;
+};
 
 type EditorSnapshot = {
   data: FlyerData;
@@ -130,6 +165,17 @@ const PROJECTS_STORAGE_KEY = 'autodesign-studio-projects';
 const MAX_SAVED_PROJECTS = 20;
 const MAX_LOGO_FILE_SIZE = 2 * 1024 * 1024;
 const SAFE_LOGO_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const FONT_STYLE_OPTIONS = [
+  { value: 'modern', label: 'Modern' },
+  { value: 'classic', label: 'Classic' },
+  { value: 'bold', label: 'Bold' },
+  { value: 'elegant', label: 'Elegant' },
+  { value: 'playful', label: 'Playful' },
+];
+const EXPORT_FORMAT_OPTIONS = Object.entries(EXPORT_FORMATS).map(([value, format]) => ({
+  value,
+  label: `${format.name} (${format.width}x${format.height})`,
+}));
 const LAYER_CONTROLS: Array<{ layer: LayerTarget; label: string }> = [
   { layer: 'logo', label: 'Logo' },
   { layer: 'headline', label: 'Headline' },
@@ -151,6 +197,137 @@ const DEFAULT_LAYOUT: LayoutState = {
   cta: { x: 0, y: 0 },
 };
 
+const TYPOGRAPHY_VAR_NAMES = [
+  '--flyer-header-size',
+  '--flyer-headline-size',
+  '--flyer-detail-size',
+  '--flyer-cta-size',
+  '--flyer-content-x',
+  '--flyer-content-top',
+  '--flyer-content-bottom',
+  '--flyer-stack-gap',
+  '--flyer-cta-gap',
+  '--flyer-cta-x',
+  '--flyer-cta-y',
+  '--flyer-headline-leading',
+  '--flyer-detail-leading',
+] as const;
+
+const TYPOGRAPHY_SCALE_BY_FORMAT: Record<ExportFormat, FlyerTypographyScale> = {
+  'instagram-portrait': {
+    header: 0.031,
+    headline: 0.105,
+    detail: 0.052,
+    cta: 0.064,
+    contentX: 0.072,
+    contentTop: 0.074,
+    contentBottom: 0.058,
+    stackGap: 0.047,
+    ctaGap: 0.055,
+    ctaX: 0.06,
+    ctaY: 0.034,
+    headlineLeading: '0.92',
+    detailLeading: '1.58',
+  },
+  'instagram-square': {
+    header: 0.029,
+    headline: 0.095,
+    detail: 0.052,
+    cta: 0.064,
+    contentX: 0.064,
+    contentTop: 0.06,
+    contentBottom: 0.052,
+    stackGap: 0.041,
+    ctaGap: 0.047,
+    ctaX: 0.056,
+    ctaY: 0.031,
+    headlineLeading: '0.93',
+    detailLeading: '1.55',
+  },
+  'story-reel': {
+    header: 0.032,
+    headline: 0.108,
+    detail: 0.055,
+    cta: 0.068,
+    contentX: 0.07,
+    contentTop: 0.086,
+    contentBottom: 0.072,
+    stackGap: 0.056,
+    ctaGap: 0.064,
+    ctaX: 0.062,
+    ctaY: 0.038,
+    headlineLeading: '0.9',
+    detailLeading: '1.62',
+  },
+  'a4-poster': {
+    header: 0.033,
+    headline: 0.11,
+    detail: 0.058,
+    cta: 0.07,
+    contentX: 0.074,
+    contentTop: 0.078,
+    contentBottom: 0.062,
+    stackGap: 0.048,
+    ctaGap: 0.056,
+    ctaX: 0.064,
+    ctaY: 0.036,
+    headlineLeading: '0.92',
+    detailLeading: '1.58',
+  },
+};
+
+const toPx = (value: number) => `${Math.round(value)}px`;
+
+const scaleDimension = (width: number, ratio: number, previewMin: number, exportMin: number, max: number) => {
+  const minimum = width >= 500 ? exportMin : previewMin;
+  return clamp(width * ratio, minimum, max);
+};
+
+const getFlyerTypographyVars = (format: ExportFormat, width: number, isExport = false): FlyerTypographyVars => {
+  const scale = TYPOGRAPHY_SCALE_BY_FORMAT[format];
+  const detailExportMin = format === 'a4-poster' ? 34 : 42;
+  const ctaExportMin = format === 'a4-poster' ? 42 : 52;
+  const headlineExportMin = format === 'a4-poster' ? 62 : 72;
+  return {
+    '--flyer-header-size': toPx(scaleDimension(width, scale.header, 12, 20, 48)),
+    '--flyer-headline-size': toPx(scaleDimension(width, scale.headline, 36, headlineExportMin, 132)),
+    '--flyer-detail-size': toPx(scaleDimension(width, scale.detail, 20, detailExportMin, 62)),
+    '--flyer-cta-size': toPx(scaleDimension(width, scale.cta, 24, ctaExportMin, 72)),
+    '--flyer-content-x': toPx(scaleDimension(width, scale.contentX, 18, 42, 96)),
+    '--flyer-content-top': toPx(scaleDimension(width, scale.contentTop, 20, 44, 112)),
+    '--flyer-content-bottom': toPx(scaleDimension(width, scale.contentBottom, 18, 36, 88)),
+    '--flyer-stack-gap': toPx(scaleDimension(width, scale.stackGap, 16, 28, 72)),
+    '--flyer-cta-gap': toPx(scaleDimension(width, scale.ctaGap, 18, 34, 82)),
+    '--flyer-cta-x': toPx(scaleDimension(width, scale.ctaX, 18, 36, 82)),
+    '--flyer-cta-y': toPx(scaleDimension(width, scale.ctaY, 16, isExport ? 28 : 20, 58)),
+    '--flyer-headline-leading': scale.headlineLeading,
+    '--flyer-detail-leading': scale.detailLeading,
+  };
+};
+
+const applyFlyerTypographyVars = (element: HTMLElement, vars: FlyerTypographyVars) => {
+  TYPOGRAPHY_VAR_NAMES.forEach((name) => {
+    element.style.setProperty(name, String(vars[name]));
+  });
+};
+
+const captureFlyerTypographyVars = (element: HTMLElement) => (
+  TYPOGRAPHY_VAR_NAMES.reduce<Record<string, string>>((values, name) => {
+    values[name] = element.style.getPropertyValue(name);
+    return values;
+  }, {})
+);
+
+const restoreFlyerTypographyVars = (element: HTMLElement, values: Record<string, string>) => {
+  TYPOGRAPHY_VAR_NAMES.forEach((name) => {
+    if (values[name]) {
+      element.style.setProperty(name, values[name]);
+    } else {
+      element.style.removeProperty(name);
+    }
+  });
+};
+
 const DEFAULT_LAYERS: LayerState = {
   logo: { locked: false, visible: true },
   headline: { locked: false, visible: true },
@@ -168,6 +345,8 @@ const getInitialDataKey = (initialData?: Partial<FlyerData>) => {
     headline: initialData.headline ?? '',
     details: initialData.details ?? '',
     cta: initialData.cta ?? '',
+    imagePrompt: initialData.imagePrompt ?? '',
+    sourcePrompt: initialData.sourcePrompt ?? '',
     imageUrl: initialData.imageUrl ?? '',
   });
 };
@@ -198,6 +377,8 @@ const normalizeSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => ({
     headline: snapshot.data?.headline || 'Amazing Headline Here',
     details: snapshot.data?.details || 'Add your detailed description here. This is where you can explain your offer, event, or product in more detail.',
     cta: snapshot.data?.cta || 'Call to Action',
+    imagePrompt: snapshot.data?.imagePrompt,
+    sourcePrompt: snapshot.data?.sourcePrompt,
     imageUrl: snapshot.data?.imageUrl,
   },
   brandKit: { ...DEFAULT_BRAND_KIT, ...(snapshot.brandKit || {}) },
@@ -389,11 +570,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   onTemplateChange: (template: FlyerTemplate) => void;
 }) {
   const initialSnapshot: EditorSnapshot = {
-    data: {
+  data: {
     header: initialData?.header || 'Your Company',
     headline: initialData?.headline || 'Amazing Headline Here',
     details: initialData?.details || 'Add your detailed description here. This is where you can explain your offer, event, or product in more detail.',
     cta: initialData?.cta || 'Call to Action',
+    imagePrompt: initialData?.imagePrompt,
+    sourcePrompt: initialData?.sourcePrompt,
     imageUrl: initialData?.imageUrl,
     },
     brandKit: brandKit ?? DEFAULT_BRAND_KIT,
@@ -644,6 +827,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     }));
   };
 
+  const updateFontStyle = (value: string) => {
+    const previousSnapshot = editStartSnapshotRef.current ?? createSnapshot();
+    const nextBrandKit = { ...presentRef.current.brandKit, fontStyle: value };
+    commitHistory(previousSnapshot, createSnapshot({ brandKit: nextBrandKit }));
+    editStartSnapshotRef.current = null;
+  };
+
   const handleLogoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
@@ -704,19 +894,46 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
     const previousSnapshot = createSnapshot();
     const currentSnapshot = cloneSnapshot(presentRef.current);
+    const sourcePrompt = currentSnapshot.data.sourcePrompt?.trim()
+      || [
+        currentSnapshot.brandKit.businessName && `Brand: ${currentSnapshot.brandKit.businessName}`,
+        `Template: ${currentSnapshot.template}`,
+        `Headline: ${currentSnapshot.data.headline}`,
+        `Details: ${currentSnapshot.data.details}`,
+        `CTA: ${currentSnapshot.data.cta}`,
+      ].filter(Boolean).join('\n');
+    const regenerationPrompt = [
+      `Regenerate only the ${section} for this flyer. Keep all other content unchanged.`,
+      `Original user prompt: ${sourcePrompt}`,
+      `Selected template: ${currentSnapshot.template}`,
+      currentSnapshot.data.imagePrompt ? `Current image prompt: ${currentSnapshot.data.imagePrompt}` : '',
+    ].filter(Boolean).join('\n');
     setRegeneratingTarget(section);
 
     try {
+      console.log('Starting section regeneration', {
+        section,
+        template: currentSnapshot.template,
+        hasImagePrompt: Boolean(currentSnapshot.data.imagePrompt),
+        hasSourcePrompt: Boolean(currentSnapshot.data.sourcePrompt),
+      });
+
       const response = await fetch('/api/generate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          prompt: `Regenerate only the ${section} for this flyer. Keep the rest of the flyer unchanged.`,
+          prompt: regenerationPrompt,
           type: 'flyer',
           section,
-          currentDesign: currentSnapshot.data,
+          template: currentSnapshot.template,
+          imagePrompt: currentSnapshot.data.imagePrompt,
+          currentDesign: {
+            ...currentSnapshot.data,
+            imagePrompt: currentSnapshot.data.imagePrompt,
+            sourcePrompt: currentSnapshot.data.sourcePrompt,
+          },
           brandKit: {
             businessName: currentSnapshot.brandKit.businessName,
             primaryColor: currentSnapshot.brandKit.primaryColor,
@@ -730,7 +947,12 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       const regeneratedData = await response.json();
       if (!response.ok || regeneratedData.error) {
         const message = regeneratedData?.error || 'Section regeneration failed';
-        console.error('Section regeneration failed:', message, regeneratedData);
+        console.error('Section regeneration failed', {
+          section,
+          status: response.status,
+          message,
+          response: regeneratedData,
+        });
         alert(`Failed to regenerate ${section}. Please try again.`);
         return;
       }
@@ -740,20 +962,35 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
       if (section === 'image') {
         if (!regeneratedData.imageUrl || typeof regeneratedData.imageUrl !== 'string') {
+          console.error('Image regeneration returned no usable imageUrl; keeping existing image.', {
+            section,
+            response: regeneratedData,
+            existingImagePreserved: Boolean(nextData.imageUrl),
+          });
           alert('Image regeneration finished without an image. Please try again.');
           return;
         }
         nextData.imageUrl = regeneratedData.imageUrl;
+        if (typeof regeneratedData.imagePrompt === 'string') {
+          nextData.imagePrompt = regeneratedData.imagePrompt;
+        }
       } else if (regeneratedData[section] && typeof regeneratedData[section] === 'string') {
         nextData[section] = regeneratedData[section];
       } else {
+        console.error('Section regeneration returned an empty or invalid field; preserving existing content.', {
+          section,
+          response: regeneratedData,
+        });
         alert(`The regenerated ${section} was empty. Please try again.`);
         return;
       }
 
       commitHistory(previousSnapshot, createSnapshot({ data: nextData }));
     } catch (error) {
-      console.error('Section regeneration exception:', error);
+      console.error('Section regeneration exception', {
+        section,
+        error,
+      });
       alert(`Failed to regenerate ${section}. Please check your OpenAI API key and try again.`);
     } finally {
       setRegeneratingTarget(null);
@@ -771,6 +1008,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       headline: initialData.headline ?? presentRef.current.data.headline,
       details: initialData.details ?? presentRef.current.data.details,
       cta: initialData.cta ?? presentRef.current.data.cta,
+      imagePrompt: initialData.imagePrompt ?? presentRef.current.data.imagePrompt,
+      sourcePrompt: initialData.sourcePrompt ?? presentRef.current.data.sourcePrompt,
       imageUrl: initialData.imageUrl,
     };
 
@@ -802,9 +1041,16 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   }, [redo, undo]);
 
   const hasImage = Boolean(data.imageUrl);
-  const headlineSize = data.headline.length > 40 ? 'text-2xl sm:text-3xl' : data.headline.length < 20 ? 'text-4xl sm:text-5xl' : 'text-3xl sm:text-4xl';
-  const detailSize = data.details.length > 150 ? 'text-xs sm:text-sm' : 'text-sm sm:text-base';
+  const headlineSize = 'text-[length:var(--flyer-headline-size)]';
+  const detailSize = 'text-[length:var(--flyer-detail-size)]';
+  const ctaTextSize = 'text-[length:var(--flyer-cta-size)]';
+  const contentPadding = 'px-[var(--flyer-content-x)] pb-[var(--flyer-content-bottom)] pt-[var(--flyer-content-top)]';
+  const stackSpacing = 'space-y-[var(--flyer-stack-gap)]';
+  const ctaSpacing = 'mt-[var(--flyer-cta-gap)]';
+  const ctaPadding = 'px-[var(--flyer-cta-x)] py-[var(--flyer-cta-y)]';
   const imageSectionHeight = hasImage ? '52%' : '28%';
+  const typographyVars = getFlyerTypographyVars(exportFormat, EXPORT_FORMATS[exportFormat].previewWidth);
+  const exportTypographyVars = getFlyerTypographyVars(exportFormat, EXPORT_FORMATS[exportFormat].width, true);
 
   const exportPNG = async () => {
     console.log('PNG export clicked', { imageUrl: data.imageUrl });
@@ -816,6 +1062,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
     const exportNode = flyerRef.current;
     console.log('Exporting flyer node', exportNode);
+    const originalTypographyVars = captureFlyerTypographyVars(exportNode);
 
     const originalRootStyles = {
       width: exportNode.style.width,
@@ -826,6 +1073,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       position: exportNode.style.position,
       overflow: exportNode.style.overflow,
       boxSizing: exportNode.style.boxSizing,
+      containerType: exportNode.style.containerType,
     };
 
     const modifiedNodes: Array<{ element: HTMLElement; original: Partial<CSSStyleDeclaration> }> = [];
@@ -889,7 +1137,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         position: 'relative',
         overflow: 'hidden',
         boxSizing: 'border-box',
+        containerType: 'inline-size',
       });
+      applyFlyerTypographyVars(exportNode, exportTypographyVars);
 
       let dataUrl: string;
       try {
@@ -926,6 +1176,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         if (original.backgroundImage !== undefined) element.style.backgroundImage = original.backgroundImage || '';
         if (original.backgroundColor !== undefined) element.style.backgroundColor = original.backgroundColor || '';
       });
+      restoreFlyerTypographyVars(exportNode, originalTypographyVars);
       Object.assign(exportNode.style, originalRootStyles);
     }
   };
@@ -940,6 +1191,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
     const exportNode = flyerRef.current;
     console.log('Exporting flyer node for PDF', exportNode);
+    const originalTypographyVars = captureFlyerTypographyVars(exportNode);
 
     const originalRootStyles = {
       width: exportNode.style.width,
@@ -950,6 +1202,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       position: exportNode.style.position,
       overflow: exportNode.style.overflow,
       boxSizing: exportNode.style.boxSizing,
+      containerType: exportNode.style.containerType,
     };
 
     const modifiedNodes: Array<{ element: HTMLElement; original: Partial<CSSStyleDeclaration> }> = [];
@@ -1005,15 +1258,17 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       });
 
       Object.assign(exportNode.style, {
-        width: '1080px',
-        height: '1350px',
+        width: `${EXPORT_FORMATS[exportFormat].width}px`,
+        height: `${EXPORT_FORMATS[exportFormat].height}px`,
         backgroundColor: '#ffffff',
         display: 'block',
         visibility: 'visible',
         position: 'relative',
         overflow: 'hidden',
         boxSizing: 'border-box',
+        containerType: 'inline-size',
       });
+      applyFlyerTypographyVars(exportNode, exportTypographyVars);
 
       let dataUrl: string;
       try {
@@ -1077,6 +1332,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         if (original.backgroundImage !== undefined) element.style.backgroundImage = original.backgroundImage || '';
         if (original.backgroundColor !== undefined) element.style.backgroundColor = original.backgroundColor || '';
       });
+      restoreFlyerTypographyVars(exportNode, originalTypographyVars);
       Object.assign(exportNode.style, originalRootStyles);
     }
   };
@@ -1095,6 +1351,11 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       hasImage,
       headlineSize,
       detailSize,
+      ctaTextSize,
+      contentPadding,
+      stackSpacing,
+      ctaSpacing,
+      ctaPadding,
       setImageLoaded,
       brandKit: activeBrandKit,
       layout,
@@ -1313,19 +1574,14 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
               <div>
                 <label className="block text-sm font-medium text-slate-200 mb-2">Font Style</label>
-                <select
+                <DarkDropdown
                   value={activeBrandKit.fontStyle}
                   onFocus={rememberEditStart}
                   onBlur={() => commitEdit()}
-                  onChange={(e) => updateBrandKit('fontStyle', e.target.value)}
-                  className="w-full rounded-3xl border border-white/15 bg-white/10 px-4 py-3 text-white outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20"
-                >
-                  <option value="modern" className="bg-slate-800">Modern</option>
-                  <option value="classic" className="bg-slate-800">Classic</option>
-                  <option value="bold" className="bg-slate-800">Bold</option>
-                  <option value="elegant" className="bg-slate-800">Elegant</option>
-                  <option value="playful" className="bg-slate-800">Playful</option>
-                </select>
+                  onChange={updateFontStyle}
+                  options={FONT_STYLE_OPTIONS}
+                  ariaLabel="Font Style"
+                />
               </div>
 
               <div>
@@ -1433,20 +1689,15 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             {/* Format Selector */}
             <div className="mb-6">
               <label className="block text-sm font-medium text-slate-200 mb-3">Export Format</label>
-              <select
+              <DarkDropdown
                 value={exportFormat}
-                onChange={(e) => {
-                  const nextExportFormat = e.target.value as ExportFormat;
+                onChange={(value) => {
+                  const nextExportFormat = value as ExportFormat;
                   commitHistory(createSnapshot(), createSnapshot({ exportFormat: nextExportFormat }));
                 }}
-                className="w-full rounded-3xl border border-white/15 bg-white/10 px-4 py-3 text-white outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20"
-              >
-                {Object.entries(EXPORT_FORMATS).map(([key, format]) => (
-                  <option key={key} value={key} className="bg-slate-800">
-                    {format.name} ({format.width}×{format.height})
-                  </option>
-                ))}
-              </select>
+                options={EXPORT_FORMAT_OPTIONS}
+                ariaLabel="Export Format"
+              />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -1478,8 +1729,10 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 className="flyer-card relative bg-white mx-auto shadow-[0_30px_90px_rgba(15,23,42,0.35)] rounded-[1.75rem] overflow-hidden"
                 style={{
                   fontFamily: FONT_STYLES[activeBrandKit.fontStyle] ?? FONT_STYLES.modern,
+                  containerType: 'inline-size',
                   width: `${EXPORT_FORMATS[exportFormat].previewWidth}px`,
-                  height: `${EXPORT_FORMATS[exportFormat].previewHeight}px`
+                  height: `${EXPORT_FORMATS[exportFormat].previewHeight}px`,
+                  ...typographyVars,
                 }}
               >
                 {!layers.image.visible && (
@@ -1520,7 +1773,7 @@ const BrandLogo = ({ brandKit, layout, setLayout, onLayoutCommit, flyerRef }: {
   );
 };
 
-const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
+const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
   <>
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute top-4 left-4 h-20 w-20 rounded-full bg-cyan-300/15 blur-3xl" />
@@ -1536,12 +1789,12 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
             onChange={(e) => handleFieldChange('header', e.target.value)}
             onBlur={stopEditing}
             onKeyDown={(e) => handleKeyDown(e, 'header')}
-            className="bg-transparent border-none outline-none text-base font-semibold uppercase tracking-[0.35em] text-white/90 text-center w-full"
+            className="bg-transparent border-none outline-none text-[length:var(--flyer-header-size)] font-semibold uppercase tracking-[0.35em] text-white/90 text-center w-full"
             autoFocus
           />
         ) : (
           <h1
-            className="text-base font-semibold uppercase tracking-[0.35em] text-white/90 cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
+            className="text-[length:var(--flyer-header-size)] font-semibold uppercase tracking-[0.35em] text-white/90 cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
             onClick={() => startEditing('header')}
           >
             {data.header}
@@ -1585,8 +1838,8 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
         )}
       </div>
 
-      <div data-drag-boundary="content" className="relative z-30 flex-1 px-5 pb-5 pt-8 flex flex-col justify-between bg-white/90 text-slate-900">
-        <div className="space-y-4">
+      <div data-drag-boundary="content" className={`relative z-30 flex-1 ${contentPadding} flex flex-col justify-between bg-white/90 text-slate-900`}>
+        <div className={stackSpacing}>
           <DraggableControl id="headline" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="rounded">
           {editingField === 'headline' ? (
             <input
@@ -1595,12 +1848,12 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
               onChange={(e) => handleFieldChange('headline', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'headline')}
-              className={`${headlineSize} font-bold leading-tight text-slate-950 bg-transparent border-none outline-none`}
+              className={`${headlineSize} font-bold leading-[var(--flyer-headline-leading)] text-slate-950 bg-transparent border-none outline-none`}
               autoFocus
             />
           ) : (
             <h2
-              className={`${headlineSize} font-bold leading-tight text-slate-950 cursor-pointer hover:bg-slate-100 rounded px-2 py-1 transition-colors`}
+              className={`${headlineSize} font-bold leading-[var(--flyer-headline-leading)] text-slate-950 cursor-pointer hover:bg-slate-100 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('headline')}
             >
               {data.headline}
@@ -1614,13 +1867,13 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
               onChange={(e) => handleFieldChange('details', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'details')}
-              className={`${detailSize} leading-7 text-slate-700 bg-transparent border-none outline-none resize-none`}
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-slate-700 bg-transparent border-none outline-none resize-none`}
               rows={4}
               autoFocus
             />
           ) : (
             <p
-              className={`${detailSize} leading-7 text-slate-700 cursor-pointer hover:bg-slate-100 rounded px-2 py-1 transition-colors`}
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-slate-700 cursor-pointer hover:bg-slate-100 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('details')}
             >
               {data.details}
@@ -1628,7 +1881,7 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
           )}
           </DraggableControl>
         </div>
-        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="mt-4 rounded-full">
+        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className={`${ctaSpacing} rounded-full`}>
           {editingField === 'cta' ? (
             <input
               type="text"
@@ -1636,12 +1889,12 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
               onChange={(e) => handleFieldChange('cta', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'cta')}
-              className="w-full rounded-full bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-[0_14px_40px_rgba(15,23,42,0.25)] transition hover:opacity-90 border-none outline-none"
+              className={`w-full rounded-full bg-slate-950 ${ctaPadding} ${ctaTextSize} font-semibold text-white shadow-[0_14px_40px_rgba(15,23,42,0.25)] transition hover:opacity-90 border-none outline-none`}
               autoFocus
             />
           ) : (
             <button
-              className="w-full rounded-full px-4 py-3 text-sm font-semibold text-white shadow-[0_14px_40px_rgba(15,23,42,0.25)] transition hover:opacity-90 cursor-pointer"
+              className={`w-full rounded-full ${ctaPadding} ${ctaTextSize} font-semibold text-white shadow-[0_14px_40px_rgba(15,23,42,0.25)] transition hover:opacity-90 cursor-pointer`}
               style={{ backgroundColor: brandKit.accentColor }}
               onClick={() => startEditing('cta')}
             >
@@ -1654,7 +1907,7 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
   </>
 );
 
-const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
+const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
   <>
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute top-4 left-4 h-20 w-20 rounded-full bg-amber-300/15 blur-3xl" />
@@ -1670,12 +1923,12 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
             onChange={(e) => handleFieldChange('header', e.target.value)}
             onBlur={stopEditing}
             onKeyDown={(e) => handleKeyDown(e, 'header')}
-            className="bg-transparent border-none outline-none text-lg font-bold uppercase tracking-[0.2em] text-white text-center w-full"
+            className="bg-transparent border-none outline-none text-[length:var(--flyer-header-size)] font-bold uppercase tracking-[0.2em] text-white text-center w-full"
             autoFocus
           />
         ) : (
           <h1
-            className="text-lg font-bold uppercase tracking-[0.2em] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
+            className="text-[length:var(--flyer-header-size)] font-bold uppercase tracking-[0.2em] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
             onClick={() => startEditing('header')}
           >
             {data.header}
@@ -1716,8 +1969,8 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
         )}
       </div>
 
-      <div data-drag-boundary="content" className="relative z-30 flex-1 px-6 pb-6 pt-9 flex flex-col justify-between bg-gradient-to-br from-slate-50 to-amber-50 text-slate-900">
-        <div className="space-y-4">
+      <div data-drag-boundary="content" className={`relative z-30 flex-1 ${contentPadding} flex flex-col justify-between bg-gradient-to-br from-slate-50 to-amber-50 text-slate-900`}>
+        <div className={stackSpacing}>
           <DraggableControl id="headline" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="rounded">
           {editingField === 'headline' ? (
             <input
@@ -1726,12 +1979,12 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
               onChange={(e) => handleFieldChange('headline', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'headline')}
-              className="text-2xl font-serif font-bold text-slate-950 bg-transparent border-none outline-none"
+              className={`${headlineSize} font-serif font-bold leading-[var(--flyer-headline-leading)] text-slate-950 bg-transparent border-none outline-none`}
               autoFocus
             />
           ) : (
             <h2
-              className="text-2xl font-serif font-bold text-slate-950 cursor-pointer hover:bg-amber-100 rounded px-2 py-1 transition-colors"
+              className={`${headlineSize} font-serif font-bold leading-[var(--flyer-headline-leading)] text-slate-950 cursor-pointer hover:bg-amber-100 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('headline')}
             >
               {data.headline}
@@ -1745,13 +1998,13 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
               onChange={(e) => handleFieldChange('details', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'details')}
-              className="text-sm leading-7 text-slate-800 bg-transparent border-none outline-none resize-none"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-slate-800 bg-transparent border-none outline-none resize-none`}
               rows={3}
               autoFocus
             />
           ) : (
             <p
-              className="text-sm leading-7 text-slate-800 cursor-pointer hover:bg-amber-100 rounded px-2 py-1 transition-colors"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-slate-800 cursor-pointer hover:bg-amber-100 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('details')}
             >
               {data.details}
@@ -1759,7 +2012,7 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
           )}
           </DraggableControl>
         </div>
-        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="mt-4 rounded-full">
+        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className={`${ctaSpacing} rounded-full`}>
           {editingField === 'cta' ? (
             <input
               type="text"
@@ -1767,12 +2020,12 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
               onChange={(e) => handleFieldChange('cta', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'cta')}
-              className="w-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 px-6 py-3 text-sm font-semibold text-white shadow-lg border-none outline-none"
+              className={`w-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 ${ctaPadding} ${ctaTextSize} font-semibold text-white shadow-lg border-none outline-none`}
               autoFocus
             />
           ) : (
             <button
-              className="w-full rounded-full px-6 py-3 text-sm font-semibold text-white shadow-lg cursor-pointer transition-all"
+              className={`w-full rounded-full ${ctaPadding} ${ctaTextSize} font-semibold text-white shadow-lg cursor-pointer transition-all`}
               style={{ background: `linear-gradient(to right, ${brandKit.accentColor}, ${brandKit.secondaryColor})` }}
               onClick={() => startEditing('cta')}
             >
@@ -1785,7 +2038,7 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
   </>
 );
 
-const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
+const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
   <>
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute top-4 left-4 h-20 w-20 rounded-full bg-purple-400/20 blur-3xl" />
@@ -1801,12 +2054,12 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
             onChange={(e) => handleFieldChange('header', e.target.value)}
             onBlur={stopEditing}
             onKeyDown={(e) => handleKeyDown(e, 'header')}
-            className="bg-transparent border-none outline-none text-xl font-black uppercase tracking-[0.3em] text-white text-center w-full"
+            className="bg-transparent border-none outline-none text-[length:var(--flyer-header-size)] font-black uppercase tracking-[0.3em] text-white text-center w-full"
             autoFocus
           />
         ) : (
           <h1
-            className="text-xl font-black uppercase tracking-[0.3em] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
+            className="text-[length:var(--flyer-header-size)] font-black uppercase tracking-[0.3em] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
             onClick={() => startEditing('header')}
           >
             {data.header}
@@ -1847,8 +2100,8 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
         )}
       </div>
 
-      <div data-drag-boundary="content" className="relative z-30 flex-1 px-6 pb-6 pt-9 flex flex-col justify-between text-white">
-        <div className="space-y-4">
+      <div data-drag-boundary="content" className={`relative z-30 flex-1 ${contentPadding} flex flex-col justify-between text-white`}>
+        <div className={stackSpacing}>
           <DraggableControl id="headline" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="rounded">
           {editingField === 'headline' ? (
             <input
@@ -1857,12 +2110,12 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
               onChange={(e) => handleFieldChange('headline', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'headline')}
-              className="text-3xl font-black leading-tight text-white bg-transparent border-none outline-none"
+              className={`${headlineSize} font-black leading-[var(--flyer-headline-leading)] text-white bg-transparent border-none outline-none`}
               autoFocus
             />
           ) : (
             <h2
-              className="text-3xl font-black leading-tight text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
+              className={`${headlineSize} font-black leading-[var(--flyer-headline-leading)] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('headline')}
             >
               {data.headline}
@@ -1876,13 +2129,13 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
               onChange={(e) => handleFieldChange('details', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'details')}
-              className="text-base leading-7 text-pink-100 bg-transparent border-none outline-none resize-none"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-pink-100 bg-transparent border-none outline-none resize-none`}
               rows={2}
               autoFocus
             />
           ) : (
             <p
-              className="text-base leading-7 text-pink-100 cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-pink-100 cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('details')}
             >
               {data.details}
@@ -1890,7 +2143,7 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
           )}
           </DraggableControl>
         </div>
-        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="mt-6 rounded-full">
+        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className={`${ctaSpacing} rounded-full`}>
           {editingField === 'cta' ? (
             <input
               type="text"
@@ -1898,12 +2151,12 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
               onChange={(e) => handleFieldChange('cta', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'cta')}
-              className="w-full px-6 py-4 text-base font-black text-white bg-gradient-to-r from-pink-500 to-purple-500 rounded-full shadow-2xl border-none outline-none uppercase tracking-wider"
+              className={`w-full ${ctaPadding} ${ctaTextSize} font-black text-white bg-gradient-to-r from-pink-500 to-purple-500 rounded-full shadow-2xl border-none outline-none uppercase tracking-wider`}
               autoFocus
             />
           ) : (
             <button
-              className="w-full px-6 py-4 text-base font-black text-white rounded-full shadow-2xl cursor-pointer transition-all uppercase tracking-wider"
+              className={`w-full ${ctaPadding} ${ctaTextSize} font-black text-white rounded-full shadow-2xl cursor-pointer transition-all uppercase tracking-wider`}
               style={{ background: `linear-gradient(to right, ${brandKit.accentColor}, ${brandKit.secondaryColor})` }}
               onClick={() => startEditing('cta')}
             >
@@ -1916,7 +2169,7 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
   </>
 );
 
-const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
+const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
   <>
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute top-4 left-4 h-20 w-20 rounded-full bg-green-300/15 blur-3xl" />
@@ -1932,12 +2185,12 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
             onChange={(e) => handleFieldChange('header', e.target.value)}
             onBlur={stopEditing}
             onKeyDown={(e) => handleKeyDown(e, 'header')}
-            className="bg-transparent border-none outline-none text-lg font-bold text-white text-center w-full"
+            className="bg-transparent border-none outline-none text-[length:var(--flyer-header-size)] font-bold text-white text-center w-full"
             autoFocus
           />
         ) : (
           <h1
-            className="text-lg font-bold text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
+            className="text-[length:var(--flyer-header-size)] font-bold text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
             onClick={() => startEditing('header')}
           >
             {data.header}
@@ -1981,8 +2234,8 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
         )}
       </div>
 
-      <div data-drag-boundary="content" className="relative z-30 flex-1 px-6 pb-6 pt-9 flex flex-col justify-between bg-gradient-to-br from-orange-50 to-green-50 text-slate-900">
-        <div className="space-y-4">
+      <div data-drag-boundary="content" className={`relative z-30 flex-1 ${contentPadding} flex flex-col justify-between bg-gradient-to-br from-orange-50 to-green-50 text-slate-900`}>
+        <div className={stackSpacing}>
           <DraggableControl id="headline" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="rounded">
           {editingField === 'headline' ? (
             <input
@@ -1991,12 +2244,12 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
               onChange={(e) => handleFieldChange('headline', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'headline')}
-              className="text-2xl font-bold leading-tight text-slate-950 bg-transparent border-none outline-none"
+              className={`${headlineSize} font-bold leading-[var(--flyer-headline-leading)] text-slate-950 bg-transparent border-none outline-none`}
               autoFocus
             />
           ) : (
             <h2
-              className="text-2xl font-bold leading-tight text-slate-950 cursor-pointer hover:bg-orange-100 rounded px-2 py-1 transition-colors"
+              className={`${headlineSize} font-bold leading-[var(--flyer-headline-leading)] text-slate-950 cursor-pointer hover:bg-orange-100 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('headline')}
             >
               {data.headline}
@@ -2010,13 +2263,13 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
               onChange={(e) => handleFieldChange('details', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'details')}
-              className="text-sm leading-7 text-slate-700 bg-transparent border-none outline-none resize-none"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-slate-700 bg-transparent border-none outline-none resize-none`}
               rows={4}
               autoFocus
             />
           ) : (
             <p
-              className="text-sm leading-7 text-slate-700 cursor-pointer hover:bg-orange-100 rounded px-2 py-1 transition-colors"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-slate-700 cursor-pointer hover:bg-orange-100 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('details')}
             >
               {data.details}
@@ -2024,7 +2277,7 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
           )}
           </DraggableControl>
         </div>
-        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="mt-4 rounded-full">
+        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className={`${ctaSpacing} rounded-full`}>
           {editingField === 'cta' ? (
             <input
               type="text"
@@ -2032,12 +2285,12 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
               onChange={(e) => handleFieldChange('cta', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'cta')}
-              className="w-full rounded-full bg-gradient-to-r from-green-500 to-emerald-500 px-6 py-4 text-sm font-bold text-white shadow-lg border-none outline-none"
+              className={`w-full rounded-full bg-gradient-to-r from-green-500 to-emerald-500 ${ctaPadding} ${ctaTextSize} font-bold text-white shadow-lg border-none outline-none`}
               autoFocus
             />
           ) : (
             <button
-              className="w-full rounded-full px-6 py-4 text-sm font-bold text-white shadow-lg cursor-pointer transition-all"
+              className={`w-full rounded-full ${ctaPadding} ${ctaTextSize} font-bold text-white shadow-lg cursor-pointer transition-all`}
               style={{ background: `linear-gradient(to right, ${brandKit.accentColor}, ${brandKit.secondaryColor})` }}
               onClick={() => startEditing('cta')}
             >
@@ -2050,7 +2303,7 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
   </>
 );
 
-const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
+const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
   <>
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute top-4 left-4 h-20 w-20 rounded-full bg-blue-300/15 blur-3xl" />
@@ -2066,12 +2319,12 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
             onChange={(e) => handleFieldChange('header', e.target.value)}
             onBlur={stopEditing}
             onKeyDown={(e) => handleKeyDown(e, 'header')}
-            className="bg-transparent border-none outline-none text-base font-semibold uppercase tracking-[0.15em] text-white text-center w-full"
+            className="bg-transparent border-none outline-none text-[length:var(--flyer-header-size)] font-semibold uppercase tracking-[0.15em] text-white text-center w-full"
             autoFocus
           />
         ) : (
           <h1
-            className="text-base font-semibold uppercase tracking-[0.15em] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
+            className="text-[length:var(--flyer-header-size)] font-semibold uppercase tracking-[0.15em] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
             onClick={() => startEditing('header')}
           >
             {data.header}
@@ -2112,8 +2365,8 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
         )}
       </div>
 
-      <div data-drag-boundary="content" className="relative z-30 flex-1 px-6 pb-6 pt-9 flex flex-col justify-between bg-white text-slate-900">
-        <div className="space-y-4">
+      <div data-drag-boundary="content" className={`relative z-30 flex-1 ${contentPadding} flex flex-col justify-between bg-white text-slate-900`}>
+        <div className={stackSpacing}>
           <DraggableControl id="headline" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="rounded">
           {editingField === 'headline' ? (
             <input
@@ -2122,12 +2375,12 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
               onChange={(e) => handleFieldChange('headline', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'headline')}
-              className="text-xl font-bold leading-tight text-slate-950 bg-transparent border-none outline-none"
+              className={`${headlineSize} font-bold leading-[var(--flyer-headline-leading)] text-slate-950 bg-transparent border-none outline-none`}
               autoFocus
             />
           ) : (
             <h2
-              className="text-xl font-bold leading-tight text-slate-950 cursor-pointer hover:bg-blue-100 rounded px-2 py-1 transition-colors"
+              className={`${headlineSize} font-bold leading-[var(--flyer-headline-leading)] text-slate-950 cursor-pointer hover:bg-blue-100 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('headline')}
             >
               {data.headline}
@@ -2141,13 +2394,13 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
               onChange={(e) => handleFieldChange('details', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'details')}
-              className="text-sm leading-6 text-slate-800 bg-transparent border-none outline-none resize-none"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-slate-800 bg-transparent border-none outline-none resize-none`}
               rows={3}
               autoFocus
             />
           ) : (
             <p
-              className="text-sm leading-6 text-slate-800 cursor-pointer hover:bg-blue-100 rounded px-2 py-1 transition-colors"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-slate-800 cursor-pointer hover:bg-blue-100 rounded px-2 py-1 transition-colors`}
               onClick={() => startEditing('details')}
             >
               {data.details}
@@ -2155,7 +2408,7 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
           )}
           </DraggableControl>
         </div>
-        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="mt-4 rounded-lg">
+        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className={`${ctaSpacing} rounded-lg`}>
           {editingField === 'cta' ? (
             <input
               type="text"
@@ -2163,12 +2416,12 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
               onChange={(e) => handleFieldChange('cta', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'cta')}
-              className="w-full rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-md border-none outline-none"
+              className={`w-full rounded-lg bg-blue-600 ${ctaPadding} ${ctaTextSize} font-semibold text-white shadow-md border-none outline-none`}
               autoFocus
             />
           ) : (
             <button
-              className="w-full rounded-lg px-6 py-3 text-sm font-semibold text-white shadow-md cursor-pointer transition-colors"
+              className={`w-full rounded-lg ${ctaPadding} ${ctaTextSize} font-semibold text-white shadow-md cursor-pointer transition-colors`}
               style={{ backgroundColor: brandKit.accentColor }}
               onClick={() => startEditing('cta')}
             >
@@ -2181,7 +2434,7 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
   </>
 );
 
-const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
+const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
   <>
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute top-4 left-4 h-20 w-20 rounded-full bg-red-400/20 blur-3xl" />
@@ -2197,12 +2450,12 @@ const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
             onChange={(e) => handleFieldChange('header', e.target.value)}
             onBlur={stopEditing}
             onKeyDown={(e) => handleKeyDown(e, 'header')}
-            className="bg-transparent border-none outline-none text-xl font-black uppercase tracking-[0.2em] text-white text-center w-full"
+            className="bg-transparent border-none outline-none text-[length:var(--flyer-header-size)] font-black uppercase tracking-[0.2em] text-white text-center w-full"
             autoFocus
           />
         ) : (
           <h1
-            className="text-xl font-black uppercase tracking-[0.2em] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
+            className="text-[length:var(--flyer-header-size)] font-black uppercase tracking-[0.2em] text-white cursor-pointer hover:bg-white/10 rounded px-2 py-1 transition-colors"
             onClick={() => startEditing('header')}
           >
             {data.header}
@@ -2243,8 +2496,8 @@ const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
         )}
       </div>
 
-      <div data-drag-boundary="content" className="relative z-30 flex-1 px-6 pb-6 pt-9 flex flex-col justify-between bg-black text-white">
-        <div className="space-y-4">
+      <div data-drag-boundary="content" className={`relative z-30 flex-1 ${contentPadding} flex flex-col justify-between bg-black text-white`}>
+        <div className={stackSpacing}>
           <DraggableControl id="headline" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="rounded">
           {editingField === 'headline' ? (
             <input
@@ -2253,12 +2506,12 @@ const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
               onChange={(e) => handleFieldChange('headline', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'headline')}
-              className="text-3xl font-black leading-tight text-white bg-transparent border-none outline-none uppercase"
+              className={`${headlineSize} font-black leading-[var(--flyer-headline-leading)] text-white bg-transparent border-none outline-none uppercase`}
               autoFocus
             />
           ) : (
             <h2
-              className="text-3xl font-black leading-tight text-white cursor-pointer hover:text-yellow-300 rounded px-2 py-1 transition-colors uppercase"
+              className={`${headlineSize} font-black leading-[var(--flyer-headline-leading)] text-white cursor-pointer hover:text-yellow-300 rounded px-2 py-1 transition-colors uppercase`}
               onClick={() => startEditing('headline')}
             >
               {data.headline}
@@ -2272,13 +2525,13 @@ const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
               onChange={(e) => handleFieldChange('details', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'details')}
-              className="text-base leading-7 text-yellow-300 bg-transparent border-none outline-none resize-none font-bold"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-yellow-300 bg-transparent border-none outline-none resize-none font-bold`}
               rows={2}
               autoFocus
             />
           ) : (
             <p
-              className="text-base leading-7 text-yellow-300 cursor-pointer hover:text-yellow-200 rounded px-2 py-1 transition-colors font-bold"
+              className={`${detailSize} leading-[var(--flyer-detail-leading)] text-yellow-300 cursor-pointer hover:text-yellow-200 rounded px-2 py-1 transition-colors font-bold`}
               onClick={() => startEditing('details')}
             >
               {data.details}
@@ -2286,7 +2539,7 @@ const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
           )}
           </DraggableControl>
         </div>
-        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className="mt-4 rounded-lg">
+        <DraggableControl id="cta" layout={layout} setLayout={setLayout} onLayoutCommit={onLayoutCommit} flyerRef={flyerRef} className={`${ctaSpacing} rounded-lg`}>
           {editingField === 'cta' ? (
             <input
               type="text"
@@ -2294,12 +2547,12 @@ const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
               onChange={(e) => handleFieldChange('cta', e.target.value)}
               onBlur={stopEditing}
               onKeyDown={(e) => handleKeyDown(e, 'cta')}
-              className="w-full px-6 py-4 text-lg font-black text-black bg-white rounded-lg shadow-2xl border-none outline-none uppercase"
+              className={`w-full ${ctaPadding} ${ctaTextSize} font-black text-black bg-white rounded-lg shadow-2xl border-none outline-none uppercase`}
               autoFocus
             />
           ) : (
             <button
-              className="w-full px-6 py-4 text-lg font-black rounded-lg shadow-2xl cursor-pointer transition-all uppercase"
+              className={`w-full ${ctaPadding} ${ctaTextSize} font-black rounded-lg shadow-2xl cursor-pointer transition-all uppercase`}
               style={{ backgroundColor: brandKit.accentColor, color: brandKit.primaryColor }}
               onClick={() => startEditing('cta')}
             >

@@ -13,6 +13,7 @@ interface GeneratedDesign {
   details: string;
   cta: string;
   imagePrompt: string;
+  sourcePrompt?: string;
   imageUrl?: string;
 }
 
@@ -141,6 +142,8 @@ export default function Dashboard() {
                     headline: generatedDesign.headline,
                     details: generatedDesign.details,
                     cta: generatedDesign.cta,
+                    imagePrompt: generatedDesign.imagePrompt,
+                    sourcePrompt: generatedDesign.sourcePrompt,
                     imageUrl: generatedDesign.imageUrl,
                   } : undefined}
                   loading={isGenerating}

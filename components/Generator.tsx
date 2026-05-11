@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { BrandKit } from './FlyerEditor';
+import DarkDropdown from './DarkDropdown';
 
 interface GenerationResult {
   header: string;
@@ -9,10 +10,26 @@ interface GenerationResult {
   details: string;
   cta: string;
   imagePrompt: string;
+  sourcePrompt?: string;
   imageUrl?: string;
 }
 
 export type FlyerTemplate = 'default' | 'luxury' | 'nightclub' | 'restaurant' | 'corporate' | 'street';
+
+const DESIGN_TYPE_OPTIONS = [
+  { value: 'flyer', label: 'Flyer' },
+  { value: 'poster', label: 'Poster' },
+  { value: 'social', label: 'Social Media' },
+];
+
+const FLYER_TEMPLATE_OPTIONS = [
+  { value: 'default', label: 'Default' },
+  { value: 'luxury', label: 'Luxury' },
+  { value: 'nightclub', label: 'Nightclub' },
+  { value: 'restaurant', label: 'Restaurant' },
+  { value: 'corporate', label: 'Corporate' },
+  { value: 'street', label: 'Street/Kasi' },
+];
 
 export default function Generator({ onGenerationComplete, onGenerationStart, selectedTemplate, onTemplateChange, brandKit }: {
   onGenerationComplete?: (result: GenerationResult) => void;
@@ -81,8 +98,9 @@ export default function Generator({ onGenerationComplete, onGenerationStart, sel
         return;
       }
 
-      setResult(data);
-      onGenerationComplete?.(data);
+      const resultWithPrompt = { ...data, sourcePrompt: prompt };
+      setResult(resultWithPrompt);
+      onGenerationComplete?.(resultWithPrompt);
     } catch (err) {
       console.error('Generation exception:', err);
       setError('Failed to generate content. Please check your OpenAI API key and try again.');
@@ -107,31 +125,22 @@ export default function Generator({ onGenerationComplete, onGenerationStart, sel
         <div className="space-y-5 mb-6">
           <div>
             <label className="block text-sm font-medium text-slate-200 mb-2">Design Type</label>
-            <select
+            <DarkDropdown
               value={type}
-              onChange={(e) => setType(e.target.value)}
-              className="w-full rounded-3xl border border-white/15 bg-white/10 px-4 py-3 text-white outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20"
-            >
-              <option value="flyer">Flyer</option>
-              <option value="poster">Poster</option>
-              <option value="social">Social Media</option>
-            </select>
+              options={DESIGN_TYPE_OPTIONS}
+              onChange={setType}
+              ariaLabel="Design Type"
+            />
           </div>
 
           <div>
             <label className="block text-sm font-medium text-slate-200 mb-2">Flyer Template</label>
-            <select
+            <DarkDropdown
               value={selectedTemplate || 'default'}
-              onChange={(e) => onTemplateChange?.(e.target.value as FlyerTemplate)}
-              className="w-full rounded-3xl border border-white/15 bg-white/10 px-4 py-3 text-white outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20"
-            >
-              <option value="default">Default</option>
-              <option value="luxury">Luxury</option>
-              <option value="nightclub">Nightclub</option>
-              <option value="restaurant">Restaurant</option>
-              <option value="corporate">Corporate</option>
-              <option value="street">Street/Kasi</option>
-            </select>
+              options={FLYER_TEMPLATE_OPTIONS}
+              onChange={(nextTemplate) => onTemplateChange?.(nextTemplate as FlyerTemplate)}
+              ariaLabel="Flyer Template"
+            />
           </div>
 
           <div>

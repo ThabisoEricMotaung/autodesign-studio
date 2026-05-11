@@ -16,6 +16,8 @@ type CurrentDesignInput = {
   headline?: unknown;
   details?: unknown;
   cta?: unknown;
+  imagePrompt?: unknown;
+  sourcePrompt?: unknown;
 };
 
 const regenerationSections = new Set<RegenerationSection>(['headline', 'details', 'cta', 'image']);
@@ -67,6 +69,8 @@ const sanitizeCurrentDesign = (currentDesign?: CurrentDesignInput) => {
     headline: sanitizeText(currentDesign.headline, 160),
     details: sanitizeText(currentDesign.details, 500),
     cta: sanitizeText(currentDesign.cta, 80),
+    imagePrompt: sanitizeText(currentDesign.imagePrompt, MAX_IMAGE_PROMPT_LENGTH),
+    sourcePrompt: sanitizeText(currentDesign.sourcePrompt, MAX_PROMPT_LENGTH),
   };
 };
 
@@ -155,6 +159,8 @@ export async function POST(request: NextRequest) {
     const section = rawSection ? sanitizeText(rawSection, 24) as RegenerationSection : undefined;
     const brandKit = sanitizeBrandKit(body?.brandKit);
     const currentDesign = sanitizeCurrentDesign(body?.currentDesign);
+    const template = sanitizeText(body?.template, 40);
+    const suppliedImagePrompt = sanitizeText(body?.imagePrompt, MAX_IMAGE_PROMPT_LENGTH);
 
     if (!prompt || !type) {
       return jsonError('Prompt and type are required.', 400);
@@ -182,12 +188,15 @@ export async function POST(request: NextRequest) {
         headline: currentDesign.headline || '',
         details: currentDesign.details || '',
         cta: currentDesign.cta || '',
+        imagePrompt: currentDesign.imagePrompt || suppliedImagePrompt || '',
+        sourcePrompt: currentDesign.sourcePrompt || '',
+        template,
       });
 
       const responseKey = section === 'image' ? 'imagePrompt' : section;
       const sectionPrompt = section === 'image'
-        ? `Create a fresh, production-ready image prompt for this flyer. Preserve the existing copy and brand direction. Return only valid JSON with this structure: { "imagePrompt": "string" }. ${brandContext}`
-        : `Regenerate only the flyer ${section}. Preserve every other section exactly. Return only valid JSON with this structure: { "${responseKey}": "string" }. ${brandContext}`;
+        ? `Create a fresh, production-ready image prompt for this flyer. Use the selected template "${template || 'default'}", the current flyer copy, the original user prompt, and the current image prompt as context. Preserve the existing copy and brand direction. Return only valid JSON with this structure: { "imagePrompt": "string" }. ${brandContext}`
+        : `Regenerate only the flyer ${section}. Use the selected template "${template || 'default'}", the original user prompt, current flyer copy, and brand kit as context. Preserve every other section exactly. Return only valid JSON with this structure: { "${responseKey}": "string" }. ${brandContext}`;
 
       const textResponse = await openai.chat.completions.create({
         model: 'gpt-4',
@@ -216,6 +225,10 @@ export async function POST(request: NextRequest) {
       if (section === 'image') {
         try {
           const imageUrl = await generateImageUrl(regeneratedValue);
+          if (!imageUrl) {
+            console.error('Image regeneration completed without image data.');
+            return jsonError('Failed to regenerate image.', 500);
+          }
           return NextResponse.json({ imagePrompt: regeneratedValue, imageUrl });
         } catch (imageError) {
           console.error('Image regeneration failed:', imageError instanceof Error ? imageError.message : String(imageError));
