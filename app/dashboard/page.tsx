@@ -15,6 +15,11 @@ interface GeneratedDesign {
   imagePrompt: string;
   sourcePrompt?: string;
   imageUrl?: string;
+  generatedImage?: string;
+  finalImageSrc?: string;
+  imageError?: string;
+  importedImageUrl?: string;
+  supportImageUrl?: string;
 }
 
 export default function Dashboard() {
@@ -50,6 +55,13 @@ export default function Dashboard() {
   const handleGenerationComplete = (design: GeneratedDesign) => {
     setGeneratedDesign(design);
     setIsGenerating(false);
+    setShowEditor(true);
+  };
+
+  const handleImportComplete = (design: GeneratedDesign) => {
+    setGeneratedDesign(design);
+    setIsGenerating(false);
+    setShowEditor(true);
   };
 
   const handleGenerationStart = () => {
@@ -103,6 +115,7 @@ export default function Dashboard() {
         <div className="space-y-8">
           <Generator
             onGenerationComplete={handleGenerationComplete}
+            onImportComplete={handleImportComplete}
             onGenerationStart={handleGenerationStart}
             selectedTemplate={selectedTemplate}
             onTemplateChange={handleTemplateChange}
@@ -144,7 +157,11 @@ export default function Dashboard() {
                     cta: generatedDesign.cta,
                     imagePrompt: generatedDesign.imagePrompt,
                     sourcePrompt: generatedDesign.sourcePrompt,
-                    imageUrl: generatedDesign.imageUrl,
+                    imageUrl: generatedDesign.finalImageSrc || generatedDesign.imageUrl || generatedDesign.generatedImage,
+                    generatedImage: generatedDesign.finalImageSrc || generatedDesign.generatedImage || generatedDesign.imageUrl,
+                    finalImageSrc: generatedDesign.finalImageSrc || generatedDesign.imageUrl || generatedDesign.generatedImage,
+                    importedImageUrl: generatedDesign.importedImageUrl,
+                    supportImageUrl: generatedDesign.supportImageUrl,
                   } : undefined}
                   loading={isGenerating}
                   template={selectedTemplate}
@@ -155,16 +172,6 @@ export default function Dashboard() {
               </div>
             </div>
           )}
-
-          <div className="rounded-3xl border border-white/10 bg-slate-950/60 p-6 shadow-[0_30px_70px_rgba(15,23,42,0.32)] backdrop-blur-3xl">
-            <h2 className="text-xl font-semibold text-white mb-4">Your Designs</h2>
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              <div className="rounded-3xl border border-white/10 bg-slate-950/50 p-6 shadow-[0_20px_55px_rgba(15,23,42,0.24)] backdrop-blur-3xl">
-                <h3 className="text-lg font-semibold text-white mb-2">Sample Flyer</h3>
-                <p className="text-slate-300">AI-generated flyer design with premium glass styling.</p>
-              </div>
-            </div>
-          </div>
         </div>
       </main>
     </div>

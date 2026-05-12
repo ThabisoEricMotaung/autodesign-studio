@@ -29,6 +29,7 @@ const MAX_IMAGE_PROMPT_LENGTH = 900;
 const MAX_REQUEST_BYTES = 20 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
+const IMAGE_MODEL = 'dall-e-3';
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
 const openai = new OpenAI({
@@ -36,6 +37,36 @@ const openai = new OpenAI({
 });
 
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
+
+const getOpenAIKeyDiagnostics = () => {
+  const key = process.env.OPENAI_API_KEY;
+  return {
+    exists: Boolean(key),
+    length: key?.length ?? 0,
+    startsWithSk: Boolean(key?.startsWith('sk-')),
+    nodeEnv: process.env.NODE_ENV || '',
+    vercelEnv: process.env.VERCEL_ENV || '',
+    hasVercelUrl: Boolean(process.env.VERCEL_URL),
+  };
+};
+
+const getOpenAIErrorDetails = (error: unknown) => {
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>;
+    return {
+      name: record.name,
+      message: record.message,
+      status: record.status,
+      code: record.code,
+      type: record.type,
+      param: record.param,
+      requestId: record.request_id || record.requestID,
+      response: record.response,
+      error: record.error,
+    };
+  }
+  return { message: String(error) };
+};
 
 const sanitizeText = (value: unknown, maxLength = MAX_TEXT_LENGTH) => {
   if (typeof value !== 'string') return '';
@@ -101,21 +132,51 @@ const isRateLimited = (request: NextRequest) => {
 };
 
 const generateImageUrl = async (imagePrompt: string) => {
+  console.log('OpenAI image generation request', JSON.stringify({
+    model: IMAGE_MODEL,
+    promptLength: imagePrompt.length,
+    key: getOpenAIKeyDiagnostics(),
+  }));
+
   const imageResponse = await openai.images.generate({
-    model: "dall-e-3",
+    model: IMAGE_MODEL,
     prompt: imagePrompt,
     n: 1,
     size: "1024x1024",
     response_format: "b64_json",
   });
 
-  if (imageResponse.data && imageResponse.data[0]) {
-    const imageData = imageResponse.data[0];
+  const firstImage = imageResponse.data?.[0];
+  console.log('OpenAI image response shape', JSON.stringify({
+    topLevelKeys: Object.keys(imageResponse as object),
+    dataLength: imageResponse.data?.length ?? 0,
+    firstImageKeys: firstImage ? Object.keys(firstImage as object) : [],
+    returnedAsB64Json: Boolean(firstImage?.b64_json),
+    returnedAsUrl: Boolean(firstImage?.url),
+    b64JsonLength: firstImage?.b64_json?.length ?? 0,
+    urlPreview: firstImage?.url ? firstImage.url.slice(0, 120) : '',
+  }));
+
+  if (firstImage) {
+    const imageData = firstImage;
     if (imageData.b64_json) {
       return `data:image/png;base64,${imageData.b64_json}`;
     }
     if (imageData.url) {
-      return imageData.url;
+      try {
+        const imageFetch = await fetch(imageData.url);
+        if (!imageFetch.ok) {
+          console.error('Generated image URL fetch failed:', imageFetch.status, imageFetch.statusText);
+          return imageData.url;
+        }
+        const contentType = imageFetch.headers.get('content-type') || 'image/png';
+        const arrayBuffer = await imageFetch.arrayBuffer();
+        const base64 = Buffer.from(arrayBuffer).toString('base64');
+        return `data:${contentType};base64,${base64}`;
+      } catch (error) {
+        console.error('Failed to convert generated image URL to data URL:', error instanceof Error ? error.message : String(error));
+        return imageData.url;
+      }
     }
   }
 
@@ -126,8 +187,13 @@ const generateImageUrl = async (imagePrompt: string) => {
 export async function POST(request: NextRequest) {
   try {
     // Check if OpenAI API key is configured
+    console.log('OpenAI runtime config', JSON.stringify({
+      key: getOpenAIKeyDiagnostics(),
+      imageModel: IMAGE_MODEL,
+    }));
+
     if (!process.env.OPENAI_API_KEY) {
-      console.error('OpenAI API key is missing.');
+      console.error('OpenAI API key is missing.', JSON.stringify(getOpenAIKeyDiagnostics()));
       return jsonError('AI generation is temporarily unavailable.', 500);
     }
 
@@ -231,7 +297,7 @@ export async function POST(request: NextRequest) {
           }
           return NextResponse.json({ imagePrompt: regeneratedValue, imageUrl });
         } catch (imageError) {
-          console.error('Image regeneration failed:', imageError instanceof Error ? imageError.message : String(imageError));
+          console.error('Image regeneration failed:', JSON.stringify(getOpenAIErrorDetails(imageError)));
           return jsonError('Failed to regenerate image.', 500);
         }
       }
@@ -298,10 +364,22 @@ export async function POST(request: NextRequest) {
     // Generate image using the imagePrompt
     try {
       const imageUrl = await generateImageUrl(sanitizedData.imagePrompt);
-      return NextResponse.json({ ...sanitizedData, imageUrl });
+      const finalImageSrc = imageUrl;
+      if (!imageUrl) {
+        console.error('Generated image missing', sanitizedData);
+        return NextResponse.json({ ...sanitizedData, imageError: 'Image generation failed' });
+      }
+      console.log('Generate API response shape', JSON.stringify({
+        returnedAsImageUrl: Boolean(imageUrl),
+        returnedAsGeneratedImage: Boolean(finalImageSrc),
+        returnedAsFinalImageSrc: Boolean(finalImageSrc),
+        finalImageSrcPrefix: finalImageSrc ? finalImageSrc.slice(0, 40) : '',
+      }));
+      return NextResponse.json({ ...sanitizedData, imageUrl: finalImageSrc, generatedImage: finalImageSrc, finalImageSrc });
     } catch (imageError) {
-      console.error('Image generation failed:', imageError instanceof Error ? imageError.message : String(imageError));
-      // Continue without image, will use placeholder
+      console.error('Image generation failed:', JSON.stringify(getOpenAIErrorDetails(imageError)));
+      console.error('Generated image missing', sanitizedData);
+      return NextResponse.json({ ...sanitizedData, imageError: 'Image generation failed' });
     }
 
     return NextResponse.json(sanitizedData);
