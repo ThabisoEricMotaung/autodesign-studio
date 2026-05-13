@@ -19,10 +19,16 @@ interface GenerationResult {
   supportImageUrl?: string;
 }
 
+type ImagePipelineResult = {
+  src?: string;
+  error?: string;
+};
+
 export type FlyerTemplate = 'default' | 'luxury' | 'nightclub' | 'restaurant' | 'corporate' | 'street';
 
 const MAX_PROMPT_LENGTH = 1200;
 const MAX_IMPORT_FILE_SIZE = 8 * 1024 * 1024;
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 const SAFE_IMPORT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 const MODE_OPTIONS = [
@@ -35,6 +41,94 @@ const DESIGN_TYPE_OPTIONS = [
   { value: 'poster', label: 'Poster' },
   { value: 'social', label: 'Social Media' },
 ];
+
+const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+const createBlobUrlFromBase64 = (base64: string): ImagePipelineResult => {
+  console.log('base64 received');
+  console.log('base64 length', base64.length);
+
+  let cleanBase64 = '';
+  try {
+    cleanBase64 = base64.replace(/[\r\n\s]/g, '');
+    console.log('base64 normalized length', cleanBase64.length);
+  } catch (error) {
+    const message = `Base64 normalization failed: ${getErrorMessage(error)}`;
+    console.error(message, { error });
+    return { error: message };
+  }
+
+  let binaryString = '';
+  try {
+    binaryString = window.atob(cleanBase64);
+    console.log('atob decoded length', binaryString.length);
+  } catch (error) {
+    const message = `Base64 conversion failed in atob(): ${getErrorMessage(error)}`;
+    console.error(message, {
+      error,
+      base64Length: base64.length,
+      normalizedLength: cleanBase64.length,
+      first100: cleanBase64.slice(0, 100),
+    });
+    return { error: message };
+  }
+
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(binaryString.length);
+    for (let index = 0; index < binaryString.length; index += 1) {
+      bytes[index] = binaryString.charCodeAt(index);
+    }
+    console.log('Uint8Array conversion complete', { byteLength: bytes.byteLength });
+  } catch (error) {
+    const message = `Uint8Array conversion failed: ${getErrorMessage(error)}`;
+    console.error(message, { error, binaryLength: binaryString.length });
+    return { error: message };
+  }
+
+  let blob: Blob;
+  try {
+    const imageBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    blob = new Blob([imageBuffer], { type: 'image/png' });
+    console.log('blob created');
+    console.log('blob size', blob.size);
+  } catch (error) {
+    const message = `Blob creation failed: ${getErrorMessage(error)}`;
+    console.error(message, { error, byteLength: bytes.byteLength });
+    return { error: message };
+  }
+
+  try {
+    const blobUrl = URL.createObjectURL(blob);
+    console.log('blob url created', blobUrl);
+    console.log('blob url generated', blobUrl);
+    return { src: blobUrl };
+  } catch (error) {
+    const message = `Blob URL creation failed: ${getErrorMessage(error)}`;
+    console.error(message, { error, blobSize: blob.size });
+    return { error: message };
+  }
+};
+
+const createGeneratedImageBlobUrl = (data: Partial<GenerationResult> & { b64_json?: unknown; url?: unknown }): ImagePipelineResult => {
+  if (typeof data.b64_json === 'string' && data.b64_json) {
+    return createBlobUrlFromBase64(data.b64_json);
+  }
+
+  const rawSource = typeof data.finalImageSrc === 'string' && data.finalImageSrc
+    ? data.finalImageSrc
+    : typeof data.imageUrl === 'string' && data.imageUrl
+      ? data.imageUrl
+      : typeof data.generatedImage === 'string' && data.generatedImage
+        ? data.generatedImage
+        : undefined;
+
+  if (rawSource?.startsWith(PNG_DATA_URL_PREFIX)) {
+    return createBlobUrlFromBase64(rawSource.slice(PNG_DATA_URL_PREFIX.length));
+  }
+
+  return { src: rawSource };
+};
 
 const TEMPLATE_OPTIONS_BY_TYPE: Record<string, Array<{ value: FlyerTemplate; label: string }>> = {
   flyer: [
@@ -198,56 +292,88 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
       });
 
       const data = await response.json();
+      console.log('Generation API HTTP response', {
+        status: response.status,
+        ok: response.ok,
+        data,
+      });
+
       if (!response.ok) {
         const message = data?.error || 'Generation failed';
-        console.error('Generation API failed:', message, data);
+        console.error('Generation API failed:', {
+          message,
+          responseStatus: response.status,
+          responseData: data,
+        });
         setError(`Generation failed: ${message}`);
         return;
       }
 
       if (data.error) {
-        console.error('Generation API returned error:', data.error, data);
+        console.error('Generation API returned error:', {
+          error: data.error,
+          responseStatus: response.status,
+          responseData: data,
+        });
         setError(`Generation failed: ${data.error}`);
         return;
       }
 
-      const finalImageSrc = typeof data.finalImageSrc === 'string' && data.finalImageSrc
-        ? data.finalImageSrc
-        : typeof data.imageUrl === 'string' && data.imageUrl
-          ? data.imageUrl
-          : typeof data.generatedImage === 'string' && data.generatedImage
-            ? data.generatedImage
-            : typeof data.b64_json === 'string' && data.b64_json
-              ? `data:image/png;base64,${data.b64_json}`
-              : typeof data.url === 'string' && data.url
-                ? data.url
-                : undefined;
+      const imagePipeline = createGeneratedImageBlobUrl(data);
+      const finalImageSrc = imagePipeline.src;
 
-      console.log('Generate browser response shape', JSON.stringify({
+      console.log('Generate browser response shape', {
         keys: Object.keys(data || {}),
         returnedAsB64Json: Boolean(data?.b64_json),
         returnedAsUrl: Boolean(data?.url),
         returnedAsImageUrl: Boolean(data?.imageUrl),
         returnedAsGeneratedImage: Boolean(data?.generatedImage),
         returnedAsFinalImageSrc: Boolean(data?.finalImageSrc),
-        finalImageSrcPrefix: finalImageSrc ? finalImageSrc.slice(0, 40) : '',
-      }));
+        finalImageSrcType: typeof finalImageSrc,
+        finalImageSrcFirst100: finalImageSrc ? finalImageSrc.slice(0, 100) : '',
+        finalImageSrcLength: finalImageSrc?.length ?? 0,
+        startsWithBlobUrl: Boolean(finalImageSrc?.startsWith('blob:')),
+        hasLineBreaks: Boolean(finalImageSrc && /[\r\n]/.test(finalImageSrc)),
+      });
 
       if (!finalImageSrc) {
-        console.error('Generated image missing', data);
-        console.error('Generation response did not include an image URL/data URL.', data);
-      }
-      if (data.imageError) {
-        console.error('Image generation failed', data.imageError);
-        setError('Image generation failed');
+        const imageMessage = imagePipeline.error || data.imageError || 'Generation response did not include image data.';
+        console.error('Generated image missing', {
+          imageMessage,
+          responseStatus: response.status,
+          responseData: data,
+          blobCreationError: imagePipeline.error,
+        });
+        setError(imageMessage);
+        return;
       }
 
-      const resultWithPrompt = { ...data, imageUrl: finalImageSrc, generatedImage: finalImageSrc, finalImageSrc, sourcePrompt: prompt };
+      if (imagePipeline.error) {
+        console.error('Image processing reported an error despite image source resolution', {
+          imageProcessingError: imagePipeline.error,
+          responseStatus: response.status,
+          responseData: data,
+        });
+      }
+      if (data.imageError) {
+        console.error('Image API returned imageError but Blob processing succeeded', {
+          imageError: data.imageError,
+          responseStatus: response.status,
+          responseData: data,
+        });
+      }
+
+      const { b64_json: _b64Json, url: _imageUrl, ...stateData } = data;
+      const resultWithPrompt = { ...stateData, imageUrl: finalImageSrc, generatedImage: finalImageSrc, finalImageSrc, sourcePrompt: prompt };
       setResult(resultWithPrompt);
       onGenerationComplete?.(resultWithPrompt);
     } catch (err) {
-      console.error('Generation exception:', err);
-      setError('Failed to generate content. Please check your OpenAI API key and try again.');
+      const message = getErrorMessage(err);
+      console.error('Generation exception:', {
+        message,
+        exception: err,
+      });
+      setError(message);
     } finally {
       setLoading(false);
     }

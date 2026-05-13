@@ -12,6 +12,7 @@ const actions = new Set<EnhanceAction>(['improve-text', 'headline', 'cta', 'back
 const MAX_REQUEST_BYTES = 40 * 1024;
 const MAX_TEXT_LENGTH = 600;
 const MAX_PROMPT_LENGTH = 1200;
+const IMAGE_MODEL = 'gpt-image-1';
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
@@ -33,11 +34,11 @@ const validateSameOrigin = (request: NextRequest) => {
 
 const generateImageUrl = async (imagePrompt: string) => {
   const imageResponse = await openai.images.generate({
-    model: 'dall-e-3',
+    model: IMAGE_MODEL,
     prompt: imagePrompt,
     n: 1,
     size: '1024x1024',
-    response_format: 'b64_json',
+    output_format: 'png',
   });
 
   const imageData = imageResponse.data?.[0];

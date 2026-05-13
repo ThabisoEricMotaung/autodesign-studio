@@ -22,6 +22,18 @@ interface GeneratedDesign {
   supportImageUrl?: string;
 }
 
+const revokeBlobUrls = (design: GeneratedDesign | null) => {
+  if (!design) return;
+  const urls = new Set([
+    design.imageUrl,
+    design.generatedImage,
+    design.finalImageSrc,
+    design.supportImageUrl,
+  ].filter((value): value is string => Boolean(value?.startsWith('blob:'))));
+
+  urls.forEach((url) => URL.revokeObjectURL(url));
+};
+
 export default function Dashboard() {
   const router = useRouter();
   const [generatedDesign, setGeneratedDesign] = useState<GeneratedDesign | null>(null);
@@ -71,6 +83,10 @@ export default function Dashboard() {
   const handleTemplateChange = (template: FlyerTemplate) => {
     setSelectedTemplate(template);
   };
+
+  useEffect(() => () => {
+    revokeBlobUrls(generatedDesign);
+  }, [generatedDesign]);
 
   const handleSignOut = () => {
     localStorage.removeItem('isLoggedIn');

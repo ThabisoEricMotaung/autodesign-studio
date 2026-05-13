@@ -334,6 +334,27 @@ const TYPOGRAPHY_SCALE_BY_FORMAT: Record<ExportFormat, FlyerTypographyScale> = {
   },
 };
 
+const IMAGE_HERO_PREVIEW_HEIGHTS: Record<ExportFormat, number> = {
+  'instagram-portrait': 340,
+  'instagram-square': 280,
+  'story-reel': 420,
+  'a4-poster': 180,
+};
+
+const IMAGE_PLACEHOLDER_PREVIEW_HEIGHTS: Record<ExportFormat, number> = {
+  'instagram-portrait': 180,
+  'instagram-square': 160,
+  'story-reel': 220,
+  'a4-poster': 130,
+};
+
+const getImageSectionHeight = (formatKey: ExportFormat, hasImageSource: boolean, isExport = false) => {
+  const format = EXPORT_FORMATS[formatKey];
+  const previewHeight = hasImageSource ? IMAGE_HERO_PREVIEW_HEIGHTS[formatKey] : IMAGE_PLACEHOLDER_PREVIEW_HEIGHTS[formatKey];
+  if (!isExport) return `${previewHeight}px`;
+  return `${Math.round((previewHeight / format.previewHeight) * format.height)}px`;
+};
+
 const toPx = (value: number) => `${Math.round(value)}px`;
 
 const scaleDimension = (width: number, ratio: number, previewMin: number, exportMin: number, max: number) => {
@@ -390,7 +411,35 @@ const normalizeEditableText = (value?: string) => {
   if (!value) return '';
   return LEGACY_HELPER_VALUES.has(value) ? '' : value;
 };
-const getGeneratedImageSource = (data: Partial<FlyerData>) => data.finalImageSrc || data.imageUrl || data.generatedImage || '';
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
+const getGeneratedImageSource = (data: Partial<FlyerData>) => {
+  const source = data.finalImageSrc || data.imageUrl || data.generatedImage || '';
+  return source.startsWith(PNG_DATA_URL_PREFIX) ? '' : source;
+};
+
+const hashString = (value: string) => {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = Math.imul(31, hash) + value.charCodeAt(index) | 0;
+  }
+  return hash.toString(36);
+};
+
+const getImageSourceKey = (value?: string) => {
+  if (!value) return '';
+  return `${typeof value}:${value.length}:${value.startsWith(PNG_DATA_URL_PREFIX) ? 'png-data-url' : 'other'}:${hashString(value)}`;
+};
+
+const inspectImageSource = (label: string, value: unknown) => {
+  const source = typeof value === 'string' ? value : '';
+  console.log(label, {
+    type: typeof value,
+    first100: source.slice(0, 100),
+    length: source.length,
+    startsWithPngDataUrl: source.startsWith(PNG_DATA_URL_PREFIX),
+    hasLineBreaks: /[\r\n]/.test(source),
+  });
+};
 
 const DEFAULT_LAYERS: LayerState = {
   image: { locked: false, visible: true, aboveText: false, zIndex: 10 },
@@ -413,9 +462,9 @@ const getInitialDataKey = (initialData?: Partial<FlyerData>) => {
     cta: initialData.cta ?? '',
     imagePrompt: initialData.imagePrompt ?? '',
     sourcePrompt: initialData.sourcePrompt ?? '',
-    finalImageSrc: initialData.finalImageSrc ?? '',
-    imageUrl: initialData.imageUrl ?? '',
-    generatedImage: initialData.generatedImage ?? '',
+    finalImageSrc: getImageSourceKey(initialData.finalImageSrc),
+    imageUrl: getImageSourceKey(initialData.imageUrl),
+    generatedImage: getImageSourceKey(initialData.generatedImage),
     importedImageUrl: initialData.importedImageUrl ?? '',
     supportImageUrl: initialData.supportImageUrl ?? '',
     importImageFit: initialData.importImageFit ?? 'cover',
@@ -805,7 +854,19 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     ...overrides,
   }), []);
 
-  const snapshotsMatch = (a: EditorSnapshot, b: EditorSnapshot) => JSON.stringify(a) === JSON.stringify(b);
+  const getSnapshotComparisonKey = (snapshot: EditorSnapshot) => JSON.stringify({
+    ...snapshot,
+    data: {
+      ...snapshot.data,
+      finalImageSrc: getImageSourceKey(snapshot.data.finalImageSrc),
+      imageUrl: getImageSourceKey(snapshot.data.imageUrl),
+      generatedImage: getImageSourceKey(snapshot.data.generatedImage),
+      importedImageUrl: getImageSourceKey(snapshot.data.importedImageUrl),
+      supportImageUrl: getImageSourceKey(snapshot.data.supportImageUrl),
+    },
+  });
+
+  const snapshotsMatch = (a: EditorSnapshot, b: EditorSnapshot) => getSnapshotComparisonKey(a) === getSnapshotComparisonKey(b);
 
   useEffect(() => {
     presentRef.current = history.present;
@@ -969,6 +1030,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     }
   };
 
+  const isBlobImage = (url?: string) => Boolean(url?.startsWith('blob:'));
+
   const loadImageAsDataUrl = async (url: string) => {
     const response = await fetch(url, { mode: 'cors' });
     if (!response.ok) {
@@ -983,10 +1046,93 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     });
   };
 
+  const waitForImageReady = async (img: HTMLImageElement, label: string) => {
+    if (!img.complete || img.naturalWidth === 0) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = window.setTimeout(() => {
+          reject(new Error(`${label} image timed out before export.`));
+        }, 7000);
+        img.onload = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+        img.onerror = () => {
+          window.clearTimeout(timer);
+          reject(new Error(`${label} image failed to load before export.`));
+        };
+      });
+    }
+
+    if (typeof img.decode === 'function') {
+      await img.decode();
+    }
+
+    console.log(`${label} image loaded`, {
+      srcPrefix: img.currentSrc.slice(0, 60),
+      naturalWidth: img.naturalWidth,
+      naturalHeight: img.naturalHeight,
+    });
+  };
+
+  const prepareImagesForExport = async (root: HTMLElement, label: string) => {
+    const images = Array.from(root.querySelectorAll<HTMLImageElement>('img'));
+    const replacedImages: Array<{ img: HTMLImageElement; src: string; crossOrigin: string | null; width: string; height: string; objectFit: string }> = [];
+
+    for (const img of images) {
+      const originalCrossOrigin = img.getAttribute('crossorigin');
+      img.crossOrigin = 'anonymous';
+
+      if (isBlobImage(img.src) || isExternalImage(img.src)) {
+        replacedImages.push({
+          img,
+          src: img.src,
+          crossOrigin: originalCrossOrigin,
+          width: img.style.width,
+          height: img.style.height,
+          objectFit: img.style.objectFit,
+        });
+        try {
+          img.src = await loadImageAsDataUrl(img.src);
+        } catch (error) {
+          console.error(`${label} export failed to inline image. Using placeholder fallback.`, {
+            src: img.src,
+            reason: error instanceof Error ? error.message : String(error),
+            error,
+          });
+          img.src = imagePlaceholder;
+        }
+        img.style.width = '100%';
+        img.style.height = '100%';
+        img.style.objectFit = 'cover';
+      }
+
+      await waitForImageReady(img, label);
+    }
+
+    return replacedImages;
+  };
+
   const waitForExportImages = async (root: HTMLElement) => {
     const images = Array.from(root.querySelectorAll<HTMLImageElement>('img'));
     await Promise.all(images.map((img) => {
-      if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+      img.crossOrigin = 'anonymous';
+      if (img.complete && img.naturalWidth > 0) {
+        return typeof img.decode === 'function'
+          ? img.decode().then(() => {
+            console.log('export image loaded', {
+              srcPrefix: img.currentSrc.slice(0, 60),
+              naturalWidth: img.naturalWidth,
+              naturalHeight: img.naturalHeight,
+            });
+          }).catch((error) => {
+            console.error('Generated image decode failed before export.', {
+              src: img.src,
+              reason: error instanceof Error ? error.message : String(error),
+              error,
+            });
+          })
+          : Promise.resolve();
+      }
       if (img.complete && img.naturalWidth === 0) {
         console.error('Generated image failed to load before export.', { src: img.src });
         img.closest('.flyer-image-area')?.setAttribute('data-image-error', 'true');
@@ -1481,7 +1627,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           alert('Image regeneration finished without an image. Please try again.');
           return;
         }
-        nextData.imageUrl = regeneratedData.imageUrl;
+        nextData.finalImageSrc = regeneratedData.finalImageSrc || regeneratedData.imageUrl;
+        nextData.imageUrl = regeneratedData.finalImageSrc || regeneratedData.imageUrl;
+        nextData.generatedImage = regeneratedData.finalImageSrc || regeneratedData.generatedImage || regeneratedData.imageUrl;
         if (typeof regeneratedData.imagePrompt === 'string') {
           nextData.imagePrompt = regeneratedData.imagePrompt;
         }
@@ -1559,17 +1707,36 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const finalImageSrc = getGeneratedImageSource(data);
   const isImportDesign = Boolean(data.importedImageUrl);
   const hasImage = Boolean(finalImageSrc || data.importedImageUrl);
+  const showGeneratedImageDebug = process.env.NODE_ENV === 'development' && Boolean(data.imagePrompt) && !isImportDesign;
   useEffect(() => {
-    console.log('Flyer editor image source shape', JSON.stringify({
+    inspectImageSource('Flyer editor finalImageSrc before render', finalImageSrc);
+  }, [finalImageSrc]);
+
+  const renderImageSrc = finalImageSrc;
+  useEffect(() => {
+    console.log('Flyer editor image source shape', {
       returnedAsFinalImageSrc: Boolean(data.finalImageSrc),
       returnedAsImageUrl: Boolean(data.imageUrl),
       returnedAsGeneratedImage: Boolean(data.generatedImage),
-      finalImageSrcPrefix: finalImageSrc ? finalImageSrc.slice(0, 40) : '',
-    }));
+      finalImageSrcType: typeof finalImageSrc,
+      finalImageSrcFirst100: finalImageSrc ? finalImageSrc.slice(0, 100) : '',
+      finalImageSrcLength: finalImageSrc?.length ?? 0,
+      startsWithBlobUrl: Boolean(finalImageSrc?.startsWith('blob:')),
+      hasDirectBase64Source: Boolean(finalImageSrc?.startsWith(PNG_DATA_URL_PREFIX)),
+      hasLineBreaks: Boolean(finalImageSrc && /[\r\n]/.test(finalImageSrc)),
+    });
     if (!loading && data.imagePrompt && !isImportDesign && !finalImageSrc) {
       console.error('Generated image missing', data);
     }
   }, [loading, data.imagePrompt, data.finalImageSrc, data.imageUrl, data.generatedImage, isImportDesign, finalImageSrc]);
+
+  useEffect(() => {
+    [flyerRef.current, exportFlyerRef.current].forEach((root) => {
+      root?.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+        img.crossOrigin = 'anonymous';
+      });
+    });
+  }, [present]);
   const headlineSize = 'text-[length:var(--flyer-headline-size)]';
   const detailSize = 'text-[length:var(--flyer-detail-size)]';
   const ctaTextSize = 'text-[length:var(--flyer-cta-size)]';
@@ -1577,19 +1744,21 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const stackSpacing = 'space-y-[var(--flyer-stack-gap)]';
   const ctaSpacing = 'mt-[var(--flyer-cta-gap)]';
   const ctaPadding = 'px-[var(--flyer-cta-x)] py-[var(--flyer-cta-y)]';
-  const imageSectionHeight = hasImage ? '52%' : '28%';
+  const previewImageSectionHeight = getImageSectionHeight(exportFormat, hasImage);
+  const exportImageSectionHeight = getImageSectionHeight(exportFormat, hasImage, true);
   const typographyVars = getFlyerTypographyVars(exportFormat, EXPORT_FORMATS[exportFormat].previewWidth);
   const exportTypographyVars = getFlyerTypographyVars(exportFormat, EXPORT_FORMATS[exportFormat].width, true);
 
   const exportPNG = async () => {
     console.log('PNG export clicked', { imageUrl: finalImageSrc });
     if (!exportFlyerRef.current) {
-      console.error('PNG export failed: export canvas is not available');
+      console.error('PNG export failed reason', 'Export canvas is not available');
       alert('Failed to export PNG');
       return;
     }
 
     const exportNode = exportFlyerRef.current;
+    console.log('PNG export started', { exportFormat, imageUrl: finalImageSrc });
     console.log('Exporting flyer node', exportNode);
     const originalTypographyVars = captureFlyerTypographyVars(exportNode);
 
@@ -1634,8 +1803,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const allExportNodes = [exportNode, ...Array.from(exportNode.querySelectorAll<HTMLElement>('*'))];
     allExportNodes.forEach(captureStyle);
 
-    const images = Array.from(exportNode.querySelectorAll<HTMLImageElement>('img'));
-    const replacedImages: Array<{ img: HTMLImageElement; src: string }> = [];
+    let replacedImages: Array<{ img: HTMLImageElement; src: string; crossOrigin: string | null; width: string; height: string; objectFit: string }> = [];
     const replaceImageAreaWithFallback = () => {
       exportNode.querySelectorAll<HTMLElement>('.flyer-image-area').forEach((area) => {
         const fallback = document.createElement('div');
@@ -1647,20 +1815,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     };
 
     try {
-      for (const img of images) {
-        if (isExternalImage(img.src)) {
-          replacedImages.push({ img, src: img.src });
-          try {
-            img.src = await loadImageAsDataUrl(img.src);
-          } catch (error) {
-            console.error('Failed to inline external image for PNG export. Using placeholder fallback.', error);
-            img.src = imagePlaceholder;
-          }
-          img.style.width = '100%';
-          img.style.height = '100%';
-          img.style.objectFit = 'cover';
-        }
-      }
+      replacedImages = await prepareImagesForExport(exportNode, 'PNG');
 
       Object.assign(exportNode.style, {
         width: `${EXPORT_FORMATS[exportFormat].width}px`,
@@ -1697,12 +1852,24 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       link.download = 'flyer.png';
       link.href = dataUrl;
       link.click();
+      console.log('PNG export completed', { dataUrlLength: dataUrl.length });
     } catch (error) {
-      console.error('PNG export failed:', error);
+      console.error('PNG export failed reason', {
+        reason: error instanceof Error ? error.message : String(error),
+        error,
+      });
       alert('Failed to export PNG');
     } finally {
-      replacedImages.forEach(({ img, src }) => {
+      replacedImages.forEach(({ img, src, crossOrigin, width, height, objectFit }) => {
         img.src = src;
+        img.style.width = width;
+        img.style.height = height;
+        img.style.objectFit = objectFit;
+        if (crossOrigin === null) {
+          img.removeAttribute('crossorigin');
+        } else {
+          img.setAttribute('crossorigin', crossOrigin);
+        }
       });
       modifiedNodes.forEach(({ element, original }) => {
         if (original.filter !== undefined) element.style.filter = original.filter || '';
@@ -1879,16 +2046,17 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   };
 
   const renderFlyerContent = (targetRef: RefObject<HTMLDivElement | null> = flyerRef, readOnly = false) => {
+    const previewImageSrc = renderImageSrc || data.generatedImage || data.imageUrl;
     const commonProps = {
       editingField: readOnly ? null : editingField,
-      data: { ...data, imageUrl: finalImageSrc, generatedImage: finalImageSrc, finalImageSrc },
+      data: { ...data, imageUrl: previewImageSrc, generatedImage: previewImageSrc, finalImageSrc: previewImageSrc },
       handleFieldChange,
       stopEditing,
       handleKeyDown,
       startEditing,
       loading,
       initialData,
-      imageSectionHeight,
+      imageSectionHeight: readOnly ? exportImageSectionHeight : previewImageSectionHeight,
       hasImage,
       headlineSize,
       detailSize,
@@ -1897,6 +2065,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       stackSpacing,
       ctaSpacing,
       ctaPadding,
+      finalImageSrc: previewImageSrc,
       setImageLoaded,
       openImageUpload,
       openSupportImageUpload,
@@ -2505,6 +2674,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 id="flyerRef"
                 ref={flyerRef}
                 data-image-src-missing={!loading && Boolean(data.imagePrompt) && !isImportDesign && !finalImageSrc ? 'true' : undefined}
+                data-image-source-state={showGeneratedImageDebug ? (finalImageSrc ? 'present' : 'missing') : undefined}
                 className="flyer-card relative bg-white mx-auto shadow-[0_30px_90px_rgba(15,23,42,0.35)] rounded-[1.75rem] overflow-hidden"
                 onClickCapture={(event) => {
                   const target = event.target as HTMLElement;
@@ -2521,8 +2691,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   ...typographyVars,
                 }}
               >
-                <style>{`.flyer-card .flyer-image-area { cursor: pointer; min-height: 0; } .flyer-card .flyer-image-area img { display: block; max-width: 100%; max-height: 100%; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image failed to load"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "No image source received"; }`}</style>
-                {!layers.image.visible && hasImage && (
+                <style>{`.flyer-card .flyer-image-area { cursor: pointer; min-height: ${previewImageSectionHeight}; padding: 0 !important; flex: 0 0 auto; } .flyer-card .flyer-image-area img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: cover; opacity: 1; visibility: visible; position: relative; z-index: 1; } .flyer-card[data-image-source-state="present"] .flyer-image-area::before { content: "Image source present"; position: absolute; bottom: 0.375rem; left: 0.5rem; right: 0.5rem; z-index: 30; border-radius: 999px; background: rgba(15, 23, 42, 0.72); color: white; font-size: 0.6875rem; font-weight: 700; line-height: 1; padding: 0.35rem 0.5rem; text-align: center; pointer-events: none; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image failed to load"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "No image source resolved"; }`}</style>
+                {!layers.image.visible && Boolean(data.importedImageUrl) && (
                   <style>{`.flyer-card .flyer-image-area img { display: none !important; }`}</style>
                 )}
                 {renderFlyerContent()}
@@ -2544,8 +2714,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             ...exportTypographyVars,
           }}
         >
-          <style>{`.flyer-card .flyer-image-area { min-height: 0; } .flyer-card .flyer-image-area img { display: block; max-width: 100%; max-height: 100%; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image failed to load"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "No image source received"; }`}</style>
-          {!layers.image.visible && hasImage && (
+          <style>{`.flyer-card .flyer-image-area { min-height: ${exportImageSectionHeight}; padding: 0 !important; flex: 0 0 auto; } .flyer-card .flyer-image-area img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: cover; opacity: 1; visibility: visible; position: relative; z-index: 1; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image failed to load"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "No image source resolved"; }`}</style>
+          {!layers.image.visible && Boolean(data.importedImageUrl) && (
             <style>{`.flyer-card .flyer-image-area img { display: none !important; }`}</style>
           )}
           {renderFlyerContent(exportFlyerRef, true)}
@@ -2708,7 +2878,8 @@ const BrandLogo = ({ brandKit, layout, setLayout, onLayoutCommit, flyerRef }: {
   );
 };
 
-const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
+const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, finalImageSrc, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => {
+  return (
   <>
     <div className="absolute inset-0 pointer-events-none">
       <div className="absolute top-4 left-4 h-20 w-20 rounded-full bg-cyan-300/15 blur-3xl" />
@@ -2738,46 +2909,30 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
       </div>
 
       <div
-        className="flyer-image-area relative z-10 overflow-hidden bg-slate-100 flex items-center justify-center p-4"
-        style={{ height: imageSectionHeight }}
+        className="generated-hero-image-block relative z-10 w-full flex-none overflow-hidden bg-slate-100"
+        style={{
+          width: '100%',
+          height: '320px',
+          minHeight: '320px',
+          maxHeight: '320px',
+          flexBasis: '320px',
+          flexShrink: 0,
+          overflow: 'hidden',
+          border: process.env.NODE_ENV === 'development' ? '2px solid red' : undefined,
+        }}
       >
-        {loading ? (
-          <div className="text-center text-slate-500">
-            <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-slate-200">
-              <svg className="h-8 w-8 animate-spin text-slate-400" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-            </div>
-            <p className="text-sm">Generating AI Image...</p>
-          </div>
-        ) : data.imageUrl ? (
-          <img
-            src={data.imageUrl}
-            alt="AI Generated"
-            className="h-full w-full object-cover"
-            onLoad={(event) => {
-              setImageLoaded(true);
-              event.currentTarget.closest('.flyer-image-area')?.removeAttribute('data-image-error');
-            }}
-            onError={(event) => {
-              console.error('Generated image failed to load in flyer preview.', { src: event.currentTarget.src });
-              event.currentTarget.closest('.flyer-image-area')?.setAttribute('data-image-error', 'true');
-            }}
-          />
-        ) : (
-          <div className="text-center text-slate-500">
-            <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-slate-200">
-              <svg className="h-8 w-8" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
-              </svg>
-            </div>
-            <p className="text-sm">{data.imagePrompt ? 'Image failed to load' : 'AI Image Placeholder'}</p>
-            {!data.imageUrl && !loading && initialData && (
-              <p className="text-xs text-red-500 mt-1">AI image generation failed. Showing placeholder instead.</p>
-            )}
-          </div>
-        )}
+        <img
+          src={finalImageSrc}
+          alt="Generated flyer visual"
+          crossOrigin="anonymous"
+          style={{
+            width: '100%',
+            height: '320px',
+            objectFit: 'cover',
+            display: 'block',
+          }}
+          onLoad={() => setImageLoaded(true)}
+        />
       </div>
 
       <div data-drag-boundary="content" className={`relative z-30 flex-1 ${contentPadding} flex flex-col justify-between bg-white/90 text-slate-900`}>
@@ -2847,7 +3002,8 @@ const DefaultFlyer = ({ editingField, data, handleFieldChange, stopEditing, hand
       </div>
     </div>
   </>
-);
+  );
+};
 
 const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handleKeyDown, startEditing, loading, initialData, imageSectionHeight, hasImage, headlineSize, detailSize, ctaTextSize, contentPadding, stackSpacing, ctaSpacing, ctaPadding, setImageLoaded, brandKit, layout, setLayout, onLayoutCommit, flyerRef }: any) => (
   <>

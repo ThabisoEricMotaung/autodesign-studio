@@ -29,7 +29,7 @@ const MAX_IMAGE_PROMPT_LENGTH = 900;
 const MAX_REQUEST_BYTES = 20 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
-const IMAGE_MODEL = 'dall-e-3';
+const IMAGE_MODEL = 'gpt-image-1';
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
 const openai = new OpenAI({
@@ -53,6 +53,9 @@ const getOpenAIKeyDiagnostics = () => {
 const getOpenAIErrorDetails = (error: unknown) => {
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
+    const response = record.response && typeof record.response === 'object'
+      ? record.response as Record<string, unknown>
+      : undefined;
     return {
       name: record.name,
       message: record.message,
@@ -61,11 +64,21 @@ const getOpenAIErrorDetails = (error: unknown) => {
       type: record.type,
       param: record.param,
       requestId: record.request_id || record.requestID,
+      data: record.data,
       response: record.response,
+      responseStatus: response?.status,
+      responseData: response?.data,
       error: record.error,
     };
   }
   return { message: String(error) };
+};
+
+const getImageErrorMessage = (error: unknown) => {
+  const details = getOpenAIErrorDetails(error);
+  return typeof details.message === 'string' && details.message
+    ? details.message
+    : 'OpenAI image generation returned no usable image data.';
 };
 
 const sanitizeText = (value: unknown, maxLength = MAX_TEXT_LENGTH) => {
@@ -143,13 +156,38 @@ const generateImageUrl = async (imagePrompt: string) => {
     prompt: imagePrompt,
     n: 1,
     size: "1024x1024",
-    response_format: "b64_json",
+    output_format: "png",
   });
 
+  console.log('Actual OpenAI image response', imageResponse);
   const firstImage = imageResponse.data?.[0];
-  console.log('OpenAI image response shape', JSON.stringify({
+  console.log('OpenAI image response full shape', JSON.stringify({
     topLevelKeys: Object.keys(imageResponse as object),
     dataLength: imageResponse.data?.length ?? 0,
+    dataIsArray: Array.isArray(imageResponse.data),
+    data: imageResponse.data?.map((item) => ({
+      keys: Object.keys(item as object),
+      url: item.url || null,
+      b64_json: item.b64_json ? {
+        exists: true,
+        length: item.b64_json.length,
+      } : null,
+      revised_prompt: item.revised_prompt || null,
+    })),
+    firstImage: firstImage ? {
+      keys: Object.keys(firstImage as object),
+      url: firstImage.url || null,
+      b64_json: firstImage.b64_json ? {
+        exists: true,
+        length: firstImage.b64_json.length,
+      } : null,
+      revised_prompt: firstImage.revised_prompt || null,
+    } : null,
+    firstImageUrl: firstImage?.url || null,
+    firstImageB64Json: firstImage?.b64_json ? {
+      exists: true,
+      length: firstImage.b64_json.length,
+    } : null,
     firstImageKeys: firstImage ? Object.keys(firstImage as object) : [],
     returnedAsB64Json: Boolean(firstImage?.b64_json),
     returnedAsUrl: Boolean(firstImage?.url),
@@ -159,24 +197,19 @@ const generateImageUrl = async (imagePrompt: string) => {
 
   if (firstImage) {
     const imageData = firstImage;
-    if (imageData.b64_json) {
-      return `data:image/png;base64,${imageData.b64_json}`;
-    }
-    if (imageData.url) {
-      try {
-        const imageFetch = await fetch(imageData.url);
-        if (!imageFetch.ok) {
-          console.error('Generated image URL fetch failed:', imageFetch.status, imageFetch.statusText);
-          return imageData.url;
-        }
-        const contentType = imageFetch.headers.get('content-type') || 'image/png';
-        const arrayBuffer = await imageFetch.arrayBuffer();
-        const base64 = Buffer.from(arrayBuffer).toString('base64');
-        return `data:${contentType};base64,${base64}`;
-      } catch (error) {
-        console.error('Failed to convert generated image URL to data URL:', error instanceof Error ? error.message : String(error));
-        return imageData.url;
-      }
+    const finalImageSrc = imageData.b64_json ? `data:image/png;base64,${imageData.b64_json}` : imageData.url || undefined;
+    console.log('OpenAI final image source resolved', {
+      usedUrl: Boolean(!imageData.b64_json && imageData.url),
+      usedB64Json: Boolean(imageData.b64_json),
+      resolved: Boolean(finalImageSrc),
+      finalImageSrcType: typeof finalImageSrc,
+      finalImageSrcFirst100: finalImageSrc ? finalImageSrc.slice(0, 100) : '',
+      finalImageSrcLength: finalImageSrc?.length ?? 0,
+      startsWithPngDataUrl: Boolean(finalImageSrc?.startsWith('data:image/png;base64,')),
+      hasLineBreaks: Boolean(finalImageSrc && /[\r\n]/.test(finalImageSrc)),
+    });
+    if (finalImageSrc) {
+      return finalImageSrc;
     }
   }
 
@@ -295,10 +328,18 @@ export async function POST(request: NextRequest) {
             console.error('Image regeneration completed without image data.');
             return jsonError('Failed to regenerate image.', 500);
           }
-          return NextResponse.json({ imagePrompt: regeneratedValue, imageUrl });
+          return NextResponse.json({ imagePrompt: regeneratedValue, imageUrl, generatedImage: imageUrl, finalImageSrc: imageUrl });
         } catch (imageError) {
-          console.error('Image regeneration failed:', JSON.stringify(getOpenAIErrorDetails(imageError)));
-          return jsonError('Failed to regenerate image.', 500);
+          const details = getOpenAIErrorDetails(imageError);
+          const message = getImageErrorMessage(imageError);
+          console.error('Image regeneration failed with details:', {
+            message,
+            actualExceptionMessage: message,
+            responseStatus: details.responseStatus || details.status,
+            responseData: details.responseData || details.data || details.error,
+            details,
+          });
+          return jsonError(`Failed to regenerate image: ${message}`, 500);
         }
       }
 
@@ -366,20 +407,40 @@ export async function POST(request: NextRequest) {
       const imageUrl = await generateImageUrl(sanitizedData.imagePrompt);
       const finalImageSrc = imageUrl;
       if (!imageUrl) {
-        console.error('Generated image missing', sanitizedData);
-        return NextResponse.json({ ...sanitizedData, imageError: 'Image generation failed' });
+        const message = 'OpenAI image generation returned no URL or base64 image data.';
+        console.error('Generated image missing', {
+          message,
+          sanitizedData,
+        });
+        return NextResponse.json({ ...sanitizedData, imageError: message });
       }
-      console.log('Generate API response shape', JSON.stringify({
+      console.log('Generate API response shape', {
         returnedAsImageUrl: Boolean(imageUrl),
         returnedAsGeneratedImage: Boolean(finalImageSrc),
         returnedAsFinalImageSrc: Boolean(finalImageSrc),
-        finalImageSrcPrefix: finalImageSrc ? finalImageSrc.slice(0, 40) : '',
-      }));
+        finalImageSrcType: typeof finalImageSrc,
+        finalImageSrcFirst100: finalImageSrc ? finalImageSrc.slice(0, 100) : '',
+        finalImageSrcLength: finalImageSrc?.length ?? 0,
+        startsWithPngDataUrl: Boolean(finalImageSrc?.startsWith('data:image/png;base64,')),
+        hasLineBreaks: Boolean(finalImageSrc && /[\r\n]/.test(finalImageSrc)),
+      });
       return NextResponse.json({ ...sanitizedData, imageUrl: finalImageSrc, generatedImage: finalImageSrc, finalImageSrc });
     } catch (imageError) {
-      console.error('Image generation failed:', JSON.stringify(getOpenAIErrorDetails(imageError)));
-      console.error('Generated image missing', sanitizedData);
-      return NextResponse.json({ ...sanitizedData, imageError: 'Image generation failed' });
+      const details = getOpenAIErrorDetails(imageError);
+      const message = getImageErrorMessage(imageError);
+      console.error('OpenAI image exception details:', {
+        message,
+        actualExceptionMessage: message,
+        responseStatus: details.responseStatus || details.status,
+        responseData: details.responseData || details.data || details.error,
+        details,
+      });
+      console.error('Generated image missing', {
+        sanitizedData,
+        responseStatus: details.responseStatus || details.status,
+        responseData: details.responseData || details.data || details.error,
+      });
+      return NextResponse.json({ ...sanitizedData, imageError: message });
     }
 
     return NextResponse.json(sanitizedData);
