@@ -30,6 +30,9 @@ const MAX_REQUEST_BYTES = 20 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const IMAGE_MODEL = 'gpt-image-1';
+const TEXT_GENERATION_TIMEOUT_MS = 30000;
+const IMAGE_GENERATION_TIMEOUT_MS = 60000;
+const GENERATION_ATTEMPTS = 2;
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
 const openai = new OpenAI({
@@ -37,6 +40,68 @@ const openai = new OpenAI({
 });
 
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
+
+class GenerationTimeoutError extends Error {
+  constructor(label: string, timeoutMs: number) {
+    super(`${label} timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
+    this.name = 'GenerationTimeoutError';
+  }
+}
+
+const getErrorMessage = (error: unknown) => {
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>;
+    if (typeof record.message === 'string' && record.message) return record.message;
+    if (record.error && typeof record.error === 'object') {
+      const nested = record.error as Record<string, unknown>;
+      if (typeof nested.message === 'string' && nested.message) return nested.message;
+    }
+  }
+  return String(error);
+};
+
+const withTimeout = async <T,>(promise: Promise<T>, timeoutMs: number, label: string) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new GenerationTimeoutError(label, timeoutMs)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
+const retryOperation = async <T,>(
+  label: string,
+  operation: (attempt: number) => Promise<T>,
+  attempts = GENERATION_ATTEMPTS,
+) => {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      console.log(`${label} attempt ${attempt} started`);
+      const result = await operation(attempt);
+      console.log(`${label} attempt ${attempt} succeeded`);
+      return result;
+    } catch (error) {
+      lastError = error;
+      console.error(`${label} attempt ${attempt} failed`, {
+        message: getErrorMessage(error),
+        details: getOpenAIErrorDetails(error),
+      });
+      if (attempt < attempts) {
+        console.log(`${label} retrying after failed attempt ${attempt}`);
+      }
+    }
+  }
+
+  throw lastError;
+};
 
 const getOpenAIKeyDiagnostics = () => {
   const key = process.env.OPENAI_API_KEY;
@@ -81,6 +146,19 @@ const getImageErrorMessage = (error: unknown) => {
     : 'OpenAI image generation returned no usable image data.';
 };
 
+const parseJsonResponse = (rawContent: string, label: string) => {
+  try {
+    return JSON.parse(rawContent);
+  } catch (error) {
+    console.error(`${label} response parsing failed`, {
+      message: getErrorMessage(error),
+      rawPreview: rawContent.slice(0, 500),
+      rawLength: rawContent.length,
+    });
+    throw new Error(`${label} returned invalid JSON.`);
+  }
+};
+
 const sanitizeText = (value: unknown, maxLength = MAX_TEXT_LENGTH) => {
   if (typeof value !== 'string') return '';
   return value
@@ -88,6 +166,47 @@ const sanitizeText = (value: unknown, maxLength = MAX_TEXT_LENGTH) => {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLength);
+};
+
+const INSTRUCTION_SECTION_PREFIXES = ['Requirements', 'Rules', 'Notes', 'Instructions'] as const;
+const isInstructionLine = (line: string) => INSTRUCTION_SECTION_PREFIXES
+  .some((prefix) => new RegExp(`^\\s*${prefix}\\s*[:\\-]`, 'i').test(line));
+
+const stripPromptEngineeringText = (rawPrompt: string) => {
+  const lines = rawPrompt.split(/\r?\n/);
+  const cleanedLines: string[] = [];
+  let ignoringSection = false;
+
+  for (const line of lines) {
+    if (isInstructionLine(line)) {
+      ignoringSection = true;
+      continue;
+    }
+
+    if (ignoringSection) {
+      if (line.trim() === '') {
+        ignoringSection = false;
+      }
+      continue;
+    }
+
+    cleanedLines.push(line);
+  }
+
+  return cleanedLines.join('\n').replace(/\n{2,}/g, '\n\n').trim();
+};
+
+const normalizeGeneratedText = (value: unknown) => {
+  if (typeof value !== 'string') return '';
+  const lines = value.split(/\r?\n/);
+  const cleanedLines: string[] = [];
+
+  for (const line of lines) {
+    if (isInstructionLine(line)) break;
+    cleanedLines.push(line);
+  }
+
+  return cleanedLines.join(' ').replace(/\s+/g, ' ').trim();
 };
 
 const sanitizeBrandKit = (brandKit?: BrandKitInput) => {
@@ -109,10 +228,10 @@ const sanitizeBrandKit = (brandKit?: BrandKitInput) => {
 const sanitizeCurrentDesign = (currentDesign?: CurrentDesignInput) => {
   if (!currentDesign || typeof currentDesign !== 'object') return undefined;
   return {
-    header: sanitizeText(currentDesign.header, 120),
-    headline: sanitizeText(currentDesign.headline, 160),
+    header: sanitizeText(currentDesign.header, 80),
+    headline: sanitizeText(currentDesign.headline, 150),
     details: sanitizeText(currentDesign.details, 500),
-    cta: sanitizeText(currentDesign.cta, 80),
+    cta: sanitizeText(currentDesign.cta, 60),
     imagePrompt: sanitizeText(currentDesign.imagePrompt, MAX_IMAGE_PROMPT_LENGTH),
     sourcePrompt: sanitizeText(currentDesign.sourcePrompt, MAX_PROMPT_LENGTH),
   };
@@ -144,20 +263,24 @@ const isRateLimited = (request: NextRequest) => {
   return false;
 };
 
-const generateImageUrl = async (imagePrompt: string) => {
+const generateImageUrlOnce = async (imagePrompt: string) => {
   console.log('OpenAI image generation request', JSON.stringify({
     model: IMAGE_MODEL,
     promptLength: imagePrompt.length,
     key: getOpenAIKeyDiagnostics(),
   }));
 
-  const imageResponse = await openai.images.generate({
-    model: IMAGE_MODEL,
-    prompt: imagePrompt,
-    n: 1,
-    size: "1024x1024",
-    output_format: "png",
-  });
+  const imageResponse = await withTimeout(
+    openai.images.generate({
+      model: IMAGE_MODEL,
+      prompt: imagePrompt,
+      n: 1,
+      size: "1024x1024",
+      output_format: "png",
+    }),
+    IMAGE_GENERATION_TIMEOUT_MS,
+    'OpenAI image generation',
+  );
 
   console.log('Actual OpenAI image response', imageResponse);
   const firstImage = imageResponse.data?.[0];
@@ -217,6 +340,65 @@ const generateImageUrl = async (imagePrompt: string) => {
   return undefined;
 };
 
+const generateImageUrl = async (imagePrompt: string) => retryOperation(
+  'image generation',
+  async () => {
+    const imageUrl = await generateImageUrlOnce(imagePrompt);
+    if (!imageUrl) {
+      throw new Error('OpenAI image generation returned no URL or base64 image data.');
+    }
+    return imageUrl;
+  },
+);
+
+const generateParsedText = async ({
+  label,
+  systemPrompt,
+  userPrompt,
+  maxTokens,
+}: {
+  label: string;
+  systemPrompt: string;
+  userPrompt: string;
+  maxTokens: number;
+}) => retryOperation(label, async (attempt) => {
+  console.log(`${label} request`, {
+    attempt,
+    model: 'gpt-4',
+    systemPromptLength: systemPrompt.length,
+    userPromptLength: userPrompt.length,
+    maxTokens,
+  });
+
+  const textResponse = await withTimeout(
+    openai.chat.completions.create({
+      model: 'gpt-4',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      max_tokens: maxTokens,
+    }),
+    TEXT_GENERATION_TIMEOUT_MS,
+    `${label} text generation`,
+  );
+
+  const rawContent = textResponse.choices[0]?.message?.content || '';
+  console.log(`${label} raw response received`, {
+    attempt,
+    rawLength: rawContent.length,
+    rawPreview: rawContent.slice(0, 300),
+    choiceCount: textResponse.choices.length,
+    finishReason: textResponse.choices[0]?.finish_reason,
+  });
+
+  if (!rawContent) {
+    throw new Error(`${label} returned an empty response.`);
+  }
+
+  return parseJsonResponse(rawContent, label);
+});
+
 export async function POST(request: NextRequest) {
   try {
     // Check if OpenAI API key is configured
@@ -251,9 +433,11 @@ export async function POST(request: NextRequest) {
     }
 
     const rawPrompt = body?.prompt;
+    const rawPromptText = typeof rawPrompt === 'string' ? rawPrompt : '';
     const rawType = body?.type;
     const rawSection = body?.section;
-    const prompt = sanitizeText(rawPrompt, MAX_PROMPT_LENGTH);
+    const cleanedPrompt = stripPromptEngineeringText(rawPromptText) || rawPromptText;
+    const prompt = sanitizeText(cleanedPrompt, MAX_PROMPT_LENGTH);
     const type = sanitizeText(rawType, 24) as DesignType;
     const section = rawSection ? sanitizeText(rawSection, 24) as RegenerationSection : undefined;
     const brandKit = sanitizeBrandKit(body?.brandKit);
@@ -293,57 +477,56 @@ export async function POST(request: NextRequest) {
       });
 
       const responseKey = section === 'image' ? 'imagePrompt' : section;
+      const imagePromptGuidance = `The imagePrompt should describe a clean premium hero-banner photograph suitable for flyer embedding. Focus on centered subjects, balanced group composition, safe facial margins, no cropped heads, and no cropped faces. Use cinematic horizontal framing, fully visible subjects, and minimal background distractions. Avoid poster-style layouts, text, typography, logos, captions, or watermarks. Negative prompt: "No text, no typography, no watermark, no logo, no poster layout, no cropped faces, no cropped heads".`;
       const sectionPrompt = section === 'image'
-        ? `Create a fresh, production-ready image prompt for this flyer. Use the selected template "${template || 'default'}", the current flyer copy, the original user prompt, and the current image prompt as context. Preserve the existing copy and brand direction. Return only valid JSON with this structure: { "imagePrompt": "string" }. ${brandContext}`
-        : `Regenerate only the flyer ${section}. Use the selected template "${template || 'default'}", the original user prompt, current flyer copy, and brand kit as context. Preserve every other section exactly. Return only valid JSON with this structure: { "${responseKey}": "string" }. ${brandContext}`;
+        ? `Create a fresh, production-ready image prompt for this flyer. Use the selected template "${template || 'default'}", the current flyer copy, the original user prompt, and the current image prompt as context. Preserve the existing copy and brand direction. Ignore any instruction metadata in the original user request. ${imagePromptGuidance} Return only valid JSON with this structure: { "imagePrompt": "string" }. ${brandContext}`
+        : `Regenerate only the flyer ${section}. Use the selected template "${template || 'default'}", the original user prompt, current flyer copy, and brand kit as context. Ignore any instruction metadata in the original user request. Preserve every other section exactly. Return only valid JSON with this structure: { "${responseKey}": "string" }. ${brandContext}`;
 
-      const textResponse = await openai.chat.completions.create({
-        model: 'gpt-4',
-        messages: [
-          { role: 'system', content: sectionPrompt },
-          { role: 'user', content: `User request: ${prompt}\nCurrent flyer JSON: ${currentDesignContext}` },
-        ],
-        max_tokens: section === 'image' ? 220 : 160,
-      });
-
-      const rawContent = textResponse.choices[0]?.message?.content || '{}';
-      let parsedData;
       try {
-        parsedData = JSON.parse(rawContent);
-      } catch {
-        console.error('Failed to parse AI regeneration response as JSON.');
-        return jsonError('Failed to regenerate valid content.', 500);
-      }
+        const parsedData = await generateParsedText({
+          label: `${section} regeneration text generation`,
+          systemPrompt: sectionPrompt,
+          userPrompt: `User request: ${prompt}\nCurrent flyer JSON: ${currentDesignContext}`,
+          maxTokens: section === 'image' ? 220 : 160,
+        });
 
-      const regeneratedValue = sanitizeText(parsedData[responseKey], responseKey === 'imagePrompt' ? MAX_IMAGE_PROMPT_LENGTH : MAX_TEXT_LENGTH);
-      if (!regeneratedValue) {
-        console.error(`Missing or invalid regeneration field: ${responseKey}`);
-        return jsonError('Regenerated content is missing the requested field.', 500);
-      }
-
-      if (section === 'image') {
-        try {
-          const imageUrl = await generateImageUrl(regeneratedValue);
-          if (!imageUrl) {
-            console.error('Image regeneration completed without image data.');
-            return jsonError('Failed to regenerate image.', 500);
-          }
-          return NextResponse.json({ imagePrompt: regeneratedValue, imageUrl, generatedImage: imageUrl, finalImageSrc: imageUrl });
-        } catch (imageError) {
-          const details = getOpenAIErrorDetails(imageError);
-          const message = getImageErrorMessage(imageError);
-          console.error('Image regeneration failed with details:', {
-            message,
-            actualExceptionMessage: message,
-            responseStatus: details.responseStatus || details.status,
-            responseData: details.responseData || details.data || details.error,
-            details,
+        const regeneratedValue = sanitizeText(normalizeGeneratedText(parsedData[responseKey]), responseKey === 'imagePrompt' ? MAX_IMAGE_PROMPT_LENGTH : MAX_TEXT_LENGTH);
+        if (!regeneratedValue) {
+          console.error(`Missing or invalid regeneration field: ${responseKey}`, {
+            responseKey,
+            parsedKeys: Object.keys(parsedData || {}),
+            parsedData,
           });
-          return jsonError(`Failed to regenerate image: ${message}`, 500);
+          return jsonError('Regenerated content is missing the requested field.', 500);
         }
-      }
 
-      return NextResponse.json({ [responseKey]: regeneratedValue });
+        if (section === 'image') {
+          try {
+            const imageUrl = await generateImageUrl(regeneratedValue);
+            return NextResponse.json({ imagePrompt: regeneratedValue, imageUrl, generatedImage: imageUrl, finalImageSrc: imageUrl });
+          } catch (imageError) {
+            const details = getOpenAIErrorDetails(imageError);
+            const message = getImageErrorMessage(imageError);
+            console.error('Image regeneration failed after retry with details:', {
+              message,
+              actualExceptionMessage: message,
+              responseStatus: details.responseStatus || details.status,
+              responseData: details.responseData || details.data || details.error,
+              details,
+            });
+            return jsonError(`Failed to regenerate image: ${message}`, 500);
+          }
+        }
+
+        return NextResponse.json({ [responseKey]: regeneratedValue });
+      } catch (textError) {
+        const message = getErrorMessage(textError);
+        console.error(`${section} regeneration text generation failed after retry`, {
+          message,
+          details: getOpenAIErrorDetails(textError),
+        });
+        return jsonError(`Failed to regenerate valid content: ${message}`, 500);
+      }
     }
 
     let systemPrompt = '';
@@ -351,13 +534,39 @@ export async function POST(request: NextRequest) {
 
     switch (type) {
       case 'flyer':
-        systemPrompt = `Create a JSON object for a professional flyer with the following structure: { "header": "string", "headline": "string", "details": "string", "cta": "string", "imagePrompt": "string" }. Make it engaging and suitable for a flyer. Return only valid JSON.`;
+        systemPrompt = `Create a JSON object for a professional flyer with the following structure: { "header": "string", "headline": "string", "details": "string", "cta": "string", "imagePrompt": "string" }.
+
+CONTENT CONSTRAINTS:
+- headline: Keep to 2-5 words, max 150 characters (e.g., "Premium Coffee Beans" or "Exclusive Limited Offer")
+- cta: Keep to 1-3 words, max 60 characters (e.g., "Shop Now" or "Learn More")
+- details: Concise and punchy, max 2 lines, 240 characters preferred (no lengthy paragraphs)
+- Ignore any instruction metadata, notes, or prompt-engineering lines in user requests
+
+GUIDANCES:
+- Use engaging, concise language optimized for visual balance
+- The imagePrompt must describe a clean premium hero-banner photograph: centered subjects, balanced group composition, safe facial margins, no cropped heads or faces, cinematic photo, wide horizontal layout, fully visible subjects
+- Negative prompt keywords: "No text, no typography, no watermark, no logo, no poster layout, no cropped faces, no cropped heads"
+- Return only valid JSON`;
         break;
       case 'poster':
-        systemPrompt = `Create a JSON object for an eye-catching poster with the following structure: { "header": "string", "headline": "string", "details": "string", "cta": "string", "imagePrompt": "string" }. Focus on bold and impactful content. Return only valid JSON.`;
+        systemPrompt = `Create a JSON object for an eye-catching poster with the following structure: { "header": "string", "headline": "string", "details": "string", "cta": "string", "imagePrompt": "string" }.
+
+CONTENT CONSTRAINTS:
+- headline: Bold and impactful, keep to 3-6 words max
+- cta: Clear and compelling, 1-3 words preferred
+- details: Punchy description, keep concise for impact
+
+Return only valid JSON.`;
         break;
       case 'social':
-        systemPrompt = `Create a JSON object for engaging social media content with the following structure: { "header": "string", "headline": "string", "details": "string", "cta": "string", "imagePrompt": "string" }. Optimize for social platforms. Return only valid JSON.`;
+        systemPrompt = `Create a JSON object for engaging social media content with the following structure: { "header": "string", "headline": "string", "details": "string", "cta": "string", "imagePrompt": "string" }.
+
+CONTENT CONSTRAINTS:
+- headline: Eye-catching, 2-5 words optimal
+- cta: Urgent and action-oriented, 1-3 words
+- details: Brief and scannable, designed for quick reading
+
+Optimize for social platforms with concise, engaging language. Return only valid JSON.`;
         break;
       default:
         return jsonError('Invalid design type.', 400);
@@ -367,32 +576,29 @@ export async function POST(request: NextRequest) {
       systemPrompt += ` Use the brand name "${brandKit.businessName}" in the flyer header or supporting copy. Reflect this brand kit in the writing and imagePrompt: primary color ${brandKit.primaryColor}, secondary color ${brandKit.secondaryColor}, accent color ${brandKit.accentColor}, preferred font style ${brandKit.fontStyle}.`;
     }
 
-    // Generate structured JSON
-    const textResponse = await openai.chat.completions.create({
-      model: 'gpt-4',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      max_tokens: 500,
-    });
-
-    const rawContent = textResponse.choices[0]?.message?.content || '{}';
-
-    let parsedData;
+    let parsedData: Record<string, unknown>;
     try {
-      parsedData = JSON.parse(rawContent);
-    } catch {
-      console.error('Failed to parse AI response as JSON.');
-      return jsonError('Failed to generate valid content structure.', 500);
+      parsedData = await generateParsedText({
+        label: 'text generation',
+        systemPrompt,
+        userPrompt,
+        maxTokens: 500,
+      });
+    } catch (textError) {
+      const message = getErrorMessage(textError);
+      console.error('Text generation failed after retry', {
+        message,
+        details: getOpenAIErrorDetails(textError),
+      });
+      return jsonError(`Failed to generate valid content structure: ${message}`, 500);
     }
 
     const sanitizedData = {
-      header: sanitizeText(parsedData.header, 120),
-      headline: sanitizeText(parsedData.headline, 160),
-      details: sanitizeText(parsedData.details, 500),
-      cta: sanitizeText(parsedData.cta, 80),
-      imagePrompt: sanitizeText(parsedData.imagePrompt, MAX_IMAGE_PROMPT_LENGTH),
+      header: sanitizeText(normalizeGeneratedText(parsedData.header), 120),
+      headline: sanitizeText(normalizeGeneratedText(parsedData.headline), 160),
+      details: sanitizeText(normalizeGeneratedText(parsedData.details), 500),
+      cta: sanitizeText(normalizeGeneratedText(parsedData.cta), 80),
+      imagePrompt: sanitizeText(normalizeGeneratedText(parsedData.imagePrompt), MAX_IMAGE_PROMPT_LENGTH),
     };
 
     for (const [field, value] of Object.entries(sanitizedData)) {
@@ -428,7 +634,7 @@ export async function POST(request: NextRequest) {
     } catch (imageError) {
       const details = getOpenAIErrorDetails(imageError);
       const message = getImageErrorMessage(imageError);
-      console.error('OpenAI image exception details:', {
+      console.error('OpenAI image exception details after retry:', {
         message,
         actualExceptionMessage: message,
         responseStatus: details.responseStatus || details.status,
@@ -445,7 +651,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(sanitizedData);
   } catch (error) {
-    console.error('AI generation failed:', error instanceof Error ? error.message : String(error));
-    return jsonError('Failed to generate content. Please try again.', 500);
+    const message = getErrorMessage(error);
+    console.error('AI generation failed:', {
+      message,
+      details: getOpenAIErrorDetails(error),
+      error,
+    });
+    return jsonError(message || 'Failed to generate content. Please try again.', 500);
   }
 }

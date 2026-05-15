@@ -77,7 +77,14 @@ export default function Dashboard() {
   };
 
   const handleGenerationStart = () => {
+    revokeBlobUrls(generatedDesign);
+    setGeneratedDesign(null);
+    setShowEditor(false);
     setIsGenerating(true);
+  };
+
+  const handleGenerationEnd = () => {
+    setIsGenerating(false);
   };
 
   const handleTemplateChange = (template: FlyerTemplate) => {
@@ -106,11 +113,11 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-white/10 bg-slate-950/70 backdrop-blur-3xl shadow-[0_10px_40px_rgba(0,0,0,0.3)]">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8 lg:flex-row lg:items-center lg:justify-between">
+      <header className="border-b border-white/10 bg-slate-950/70 shadow-[0_10px_40px_rgba(0,0,0,0.3)] backdrop-blur-3xl">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-sm uppercase tracking-[0.25em] text-cyan-300/80">AutoDesign Studio</p>
-            <h1 className="mt-2 text-3xl font-semibold text-white sm:text-4xl">
+            <h1 className="mt-1 text-2xl font-semibold text-white sm:text-3xl">
               Premium AI Creative Workspace
             </h1>
           </div>
@@ -127,12 +134,13 @@ export default function Dashboard() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="space-y-8">
+      <main className="mx-auto max-w-[1600px] px-3 py-4 sm:px-4 lg:px-5">
+        <div className="space-y-5">
           <Generator
             onGenerationComplete={handleGenerationComplete}
             onImportComplete={handleImportComplete}
             onGenerationStart={handleGenerationStart}
+            onGenerationEnd={handleGenerationEnd}
             selectedTemplate={selectedTemplate}
             onTemplateChange={handleTemplateChange}
             brandKit={brandKit}
@@ -151,7 +159,7 @@ export default function Dashboard() {
           )}
 
           {(generatedDesign || showEditor) && (
-            <div className="animate-fade-in rounded-3xl border border-white/10 bg-slate-950/70 p-6 shadow-[0_30px_80px_rgba(15,23,42,0.35)] backdrop-blur-3xl">
+            <div className="animate-fade-in rounded-2xl border border-white/10 bg-slate-950/70 p-4 shadow-[0_20px_55px_rgba(15,23,42,0.28)] backdrop-blur-3xl">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <h2 className="text-xl font-semibold text-white">Flyer Editor</h2>
                 <button
@@ -164,7 +172,7 @@ export default function Dashboard() {
                   New Design
                 </button>
               </div>
-              <div className="mt-6">
+              <div className="mt-4">
                 <FlyerEditor
                   initialData={generatedDesign ? {
                     header: generatedDesign.header,
