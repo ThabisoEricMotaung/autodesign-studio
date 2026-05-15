@@ -8,6 +8,52 @@
   --accent: #38bdf8;
   --gradient-start: #020617;
   --gradient-end: #090e26;
+  --app-panel: rgba(15, 23, 42, 0.68);
+  --app-panel-strong: rgba(2, 6, 23, 0.78);
+  --app-border: rgba(255, 255, 255, 0.12);
+  --app-muted: #94a3b8;
+  --app-soft-text: #cbd5e1;
+  --app-input: rgba(255, 255, 255, 0.1);
+  --app-shadow: rgba(15, 23, 42, 0.35);
+  --app-warm-glow: rgba(251, 146, 60, 0.13);
+  --app-cool-glow: rgba(56, 189, 248, 0.18);
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-helper: #7dd3fc;
+  --control-fg: #f8fafc;
+  --text-primary-light: #162033;
+  --text-secondary-light: #334155;
+  --text-muted-light: #475569;
+  --text-accent-light: #075985;
+}
+
+:root[data-theme="light"] {
+  --background: #eef4f8;
+  --foreground: #172033;
+  --primary: #f8fbfd;
+  --secondary: rgba(15, 23, 42, 0.055);
+  --accent: #0284c7;
+  --gradient-start: #eef4f8;
+  --gradient-end: #dceafe;
+  --app-panel: rgba(255, 255, 255, 0.72);
+  --app-panel-strong: rgba(248, 251, 253, 0.88);
+  --app-border: rgba(30, 41, 59, 0.12);
+  --app-muted: #475569;
+  --app-soft-text: #243447;
+  --app-input: rgba(255, 255, 255, 0.78);
+  --app-shadow: rgba(30, 41, 59, 0.13);
+  --app-warm-glow: rgba(251, 146, 60, 0.15);
+  --app-cool-glow: rgba(14, 165, 233, 0.16);
+  --text-primary-light: #111827;
+  --text-secondary-light: #243447;
+  --text-muted-light: #475569;
+  --text-accent-light: #075985;
+  --text-primary: var(--text-primary-light);
+  --text-secondary: var(--text-secondary-light);
+  --text-muted: var(--text-muted-light);
+  --text-helper: var(--text-accent-light);
+  --control-fg: #162033;
 }
 
 @theme inline {
@@ -27,10 +73,11 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 360ms ease, color 360ms ease;
 }
 
 .gradient-bg {
-  background: radial-gradient(circle at top left, rgba(56, 189, 248, 0.18), transparent 18%),
+  background: radial-gradient(circle at top left, var(--app-cool-glow), transparent 18%),
               radial-gradient(circle at bottom right, rgba(168, 85, 247, 0.14), transparent 22%),
               linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
 }
@@ -50,4 +97,181 @@ body {
 
 .animate-pulse-slow {
   animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.app-chrome,
+.app-chrome * {
+  transition:
+    background-color 280ms ease,
+    border-color 280ms ease,
+    color 240ms ease,
+    box-shadow 280ms ease,
+    opacity 240ms ease;
+}
+
+.flyer-card,
+.flyer-card * {
+  transition: none;
+}
+
+.theme-toggle {
+  background: var(--app-panel-strong);
+  border-color: var(--app-border);
+  color: var(--foreground);
+}
+
+.theme-toggle-active {
+  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  color: white;
+  box-shadow: 0 10px 28px rgba(56, 189, 248, 0.22);
+}
+
+.theme-toggle-muted {
+  color: var(--app-muted);
+}
+
+.theme-toggle-muted:hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.app-chrome :where(h1, h2, h3, h4, h5, h6) {
+  color: var(--adaptive-fg, var(--text-primary));
+}
+
+.app-chrome :where(label, input, textarea, select) {
+  color: var(--adaptive-fg, var(--text-primary));
+}
+
+.app-chrome :where(p, span, small) {
+  color: inherit;
+}
+
+.app-chrome :where(.text-white, .text-slate-50, .text-slate-100) {
+  color: var(--adaptive-fg, var(--text-primary));
+}
+
+.app-chrome :where(.text-slate-200, .text-slate-300, .text-slate-300\/80) {
+  color: var(--adaptive-secondary, var(--text-secondary));
+}
+
+.app-chrome :where(.text-slate-400, .text-slate-500) {
+  color: var(--adaptive-muted, var(--text-muted));
+}
+
+.app-chrome :where(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-300\/75, .text-cyan-300\/80) {
+  color: var(--text-helper);
+}
+
+.app-chrome :where([data-adaptive-control="true"]) {
+  color: var(--adaptive-fg, var(--control-fg));
+}
+
+.app-chrome :where([data-adaptive-tone="dark"][data-adaptive-control="true"]) {
+  color: #f8fafc;
+}
+
+.app-chrome :where([data-adaptive-tone="light"][data-adaptive-control="true"]) {
+  color: #162033;
+}
+
+.app-chrome :where([data-adaptive-tone="dark"]) :where(.text-white, .text-slate-100, .text-slate-200) {
+  color: #f8fafc;
+}
+
+.app-chrome :where([data-adaptive-tone="dark"]) :where(.text-slate-300, .text-slate-400) {
+  color: #cbd5e1;
+}
+
+.app-chrome :where([data-adaptive-tone="light"]) :where(.text-white, .text-slate-100, .text-slate-200) {
+  color: #162033;
+}
+
+.app-chrome :where([data-adaptive-tone="light"]) :where(.text-slate-300, .text-slate-400) {
+  color: #64748b;
+}
+
+:root[data-theme="light"] .app-chrome :where(.bg-slate-950, .bg-slate-950\/70, .bg-slate-950\/60, .bg-slate-950\/55, .bg-slate-950\/45, .bg-slate-950\/40) {
+  background-color: var(--app-panel);
+}
+
+:root[data-theme="light"] .app-chrome :where(.bg-slate-900\/80, .bg-slate-950\/75, .bg-slate-950\/95) {
+  background-color: var(--app-panel-strong);
+}
+
+:root[data-theme="light"] .app-chrome :where(.bg-white\/5, .bg-white\/10) {
+  background-color: rgba(255, 255, 255, 0.58);
+}
+
+:root[data-theme="light"] .app-chrome :where(.border-white\/5, .border-white\/10, .border-white\/15, .border-white\/20, .border-white\/30) {
+  border-color: var(--app-border);
+}
+
+:root[data-theme="light"] .app-chrome :where(.text-white, .text-slate-100, .text-slate-200) {
+  color: var(--text-primary-light);
+}
+
+:root[data-theme="light"] .app-chrome :where(.text-white\/60, .text-white\/80, .text-white\/90, .text-slate-200\/80, .text-slate-200\/90) {
+  color: var(--text-secondary-light);
+}
+
+:root[data-theme="light"] .app-chrome :where(.text-slate-300, .text-slate-300\/80, .text-slate-400, .text-slate-500) {
+  color: var(--text-muted-light);
+}
+
+:root[data-theme="light"] .app-chrome :where(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-300\/75, .text-cyan-300\/80) {
+  color: var(--text-accent-light);
+}
+
+:root[data-theme="light"] .app-chrome :where(.text-violet-100, .text-violet-200, .text-violet-300, .text-violet-300\/80) {
+  color: #5b21b6;
+}
+
+:root[data-theme="light"] .app-chrome :where(.text-amber-100, .text-amber-200, .text-amber-300, .text-orange-100, .text-orange-200) {
+  color: #92400e;
+}
+
+:root[data-theme="light"] .app-chrome .placeholder\:text-slate-400::placeholder,
+:root[data-theme="light"] .app-chrome .placeholder\:text-slate-500::placeholder {
+  color: #7c8aa1;
+}
+
+:root[data-theme="light"] .app-chrome input:not([type="color"]),
+:root[data-theme="light"] .app-chrome textarea,
+:root[data-theme="light"] .app-chrome select {
+  background-color: var(--app-input);
+  border-color: var(--app-border);
+  color: var(--text-primary-light);
+}
+
+:root[data-theme="light"] .app-chrome .gradient-bg {
+  background:
+    radial-gradient(circle at top left, rgba(14, 165, 233, 0.18), transparent 20%),
+    radial-gradient(circle at bottom right, rgba(251, 146, 60, 0.16), transparent 24%),
+    linear-gradient(135deg, #f3f8fb, #e3ecfb);
+}
+
+:root[data-theme="light"] .app-chrome > .min-h-screen.bg-slate-950,
+:root[data-theme="light"] .app-chrome .min-h-screen.bg-slate-950 {
+  background:
+    radial-gradient(circle at 16% 0%, rgba(14, 165, 233, 0.12), transparent 28%),
+    radial-gradient(circle at 85% 28%, rgba(251, 146, 60, 0.12), transparent 26%),
+    linear-gradient(135deg, #eef4f8, #dfeafa);
+}
+
+:root[data-theme="light"] .app-chrome .flyer-card {
+  background-color: white;
+  color: inherit;
+}
+
+:root[data-theme="light"] .app-chrome .flyer-card :where(.text-white) {
+  color: white;
+}
+
+:root[data-theme="light"] .app-chrome .flyer-card :where(.text-slate-950, .text-slate-900, .text-slate-800, .text-slate-700) {
+  color: inherit;
+}
+
+.app-chrome .flyer-card :where(.text-white, .text-slate-50, .text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-cyan-100, .text-cyan-200, .text-cyan-300) {
+  color: revert-layer;
 }
