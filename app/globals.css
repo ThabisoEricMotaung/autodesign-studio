@@ -20,11 +20,32 @@
   --text-primary: #f8fafc;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
+  --text-subtle: #8190a6;
   --text-helper: #7dd3fc;
+  --bg-primary: #020617;
+  --bg-secondary: rgba(15, 23, 42, 0.72);
+  --bg-card: rgba(15, 23, 42, 0.66);
+  --bg-card-strong: rgba(2, 6, 23, 0.82);
+  --bg-control: rgba(255, 255, 255, 0.1);
+  --bg-control-hover: rgba(255, 255, 255, 0.16);
+  --border-primary: rgba(255, 255, 255, 0.14);
+  --border-muted: rgba(255, 255, 255, 0.09);
+  --accent-primary: #38bdf8;
+  --accent-secondary: #8b5cf6;
+  --accent-primary-soft: rgba(56, 189, 248, 0.16);
+  --accent-secondary-soft: rgba(139, 92, 246, 0.16);
+  --focus-ring: rgba(125, 211, 252, 0.34);
+  --danger-text: #fca5a5;
+  --danger-bg: rgba(127, 29, 29, 0.34);
+  --danger-border: rgba(248, 113, 113, 0.36);
+  --warning-text: #fde68a;
+  --warning-bg: rgba(120, 53, 15, 0.28);
+  --warning-border: rgba(251, 191, 36, 0.34);
   --control-fg: #f8fafc;
   --text-primary-light: #162033;
   --text-secondary-light: #334155;
   --text-muted-light: #475569;
+  --text-subtle-light: #52637a;
   --text-accent-light: #075985;
 }
 
@@ -48,11 +69,32 @@
   --text-primary-light: #111827;
   --text-secondary-light: #243447;
   --text-muted-light: #475569;
+  --text-subtle-light: #52637a;
   --text-accent-light: #075985;
   --text-primary: var(--text-primary-light);
   --text-secondary: var(--text-secondary-light);
   --text-muted: var(--text-muted-light);
+  --text-subtle: var(--text-subtle-light);
   --text-helper: var(--text-accent-light);
+  --bg-primary: #eef4f8;
+  --bg-secondary: rgba(255, 255, 255, 0.68);
+  --bg-card: rgba(255, 255, 255, 0.74);
+  --bg-card-strong: rgba(248, 251, 253, 0.9);
+  --bg-control: rgba(255, 255, 255, 0.78);
+  --bg-control-hover: rgba(226, 232, 240, 0.9);
+  --border-primary: rgba(30, 41, 59, 0.14);
+  --border-muted: rgba(30, 41, 59, 0.1);
+  --accent-primary: #0284c7;
+  --accent-secondary: #6d28d9;
+  --accent-primary-soft: rgba(14, 165, 233, 0.14);
+  --accent-secondary-soft: rgba(124, 58, 237, 0.12);
+  --focus-ring: rgba(2, 132, 199, 0.28);
+  --danger-text: #991b1b;
+  --danger-bg: rgba(254, 226, 226, 0.84);
+  --danger-border: rgba(185, 28, 28, 0.28);
+  --warning-text: #854d0e;
+  --warning-bg: rgba(254, 243, 199, 0.8);
+  --warning-border: rgba(180, 83, 9, 0.28);
   --control-fg: #162033;
 }
 
@@ -62,6 +104,18 @@
   --color-primary: var(--primary);
   --color-secondary: var(--secondary);
   --color-accent: var(--accent);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
+  --color-text-helper: var(--text-helper);
+  --color-bg-primary: var(--bg-primary);
+  --color-bg-secondary: var(--bg-secondary);
+  --color-bg-card: var(--bg-card);
+  --color-border-primary: var(--border-primary);
+  --color-border-muted: var(--border-muted);
+  --color-accent-primary: var(--accent-primary);
+  --color-accent-secondary: var(--accent-secondary);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -74,6 +128,80 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 360ms ease, color 360ms ease;
+}
+
+.text-primary {
+  color: var(--text-primary);
+}
+
+.text-secondary {
+  color: var(--text-secondary);
+}
+
+.text-muted {
+  color: var(--text-muted);
+}
+
+.text-subtle {
+  color: var(--text-subtle);
+}
+
+.text-helper {
+  color: var(--text-helper);
+}
+
+.bg-primary {
+  background: var(--bg-primary);
+}
+
+.bg-secondary {
+  background: var(--bg-secondary);
+}
+
+.bg-card {
+  background: var(--bg-card);
+}
+
+.border-primary {
+  border-color: var(--border-primary);
+}
+
+.border-muted {
+  border-color: var(--border-muted);
+}
+
+.accent-primary {
+  color: var(--accent-primary);
+}
+
+.accent-secondary {
+  color: var(--accent-secondary);
+}
+
+.adaptive-surface {
+  background: var(--bg-card);
+  border-color: var(--border-primary);
+  color: var(--text-primary);
+  box-shadow: 0 22px 70px var(--app-shadow);
+}
+
+.adaptive-control {
+  background: var(--bg-control);
+  border-color: var(--border-primary);
+  color: var(--text-primary);
+}
+
+.adaptive-control:hover {
+  background: var(--bg-control-hover);
+  border-color: color-mix(in oklab, var(--accent-primary) 42%, var(--border-primary));
+}
+
+.adaptive-focus:focus,
+.adaptive-focus:focus-visible,
+.app-chrome :where(button, input, textarea, select, [tabindex]):focus-visible {
+  outline: none;
+  border-color: color-mix(in oklab, var(--accent-primary) 52%, var(--border-primary));
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .gradient-bg {
@@ -114,7 +242,113 @@ body {
   transition: none;
 }
 
-.theme-toggle {
+.theme-toggle-shell {
+  color: var(--foreground);
+}
+
+.theme-toggle-button {
+  position: relative;
+  display: flex;
+  width: 3.15rem;
+  height: 3.15rem;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.36), transparent 25%),
+    linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(99, 102, 241, 0.22) 48%, rgba(15, 23, 42, 0.74));
+  box-shadow:
+    0 16px 42px rgba(8, 47, 73, 0.3),
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 1px 0 rgba(255, 255, 255, 0.2) inset;
+  color: #f8fafc;
+  outline: none;
+  backdrop-filter: blur(24px);
+  transition:
+    transform 220ms ease,
+    border-color 220ms ease,
+    background 280ms ease,
+    box-shadow 280ms ease,
+    color 220ms ease;
+}
+
+.theme-toggle-button::before {
+  content: "";
+  position: absolute;
+  inset: -35%;
+  background: conic-gradient(from 160deg, transparent 0 28%, rgba(255, 255, 255, 0.2) 36%, transparent 46% 100%);
+  opacity: 0.7;
+  transform: rotate(0deg);
+  transition: transform 500ms ease, opacity 220ms ease;
+}
+
+.theme-toggle-button::after {
+  content: "";
+  position: absolute;
+  inset: 0.28rem;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+}
+
+.theme-toggle-button:hover {
+  transform: translateY(-1px) scale(1.04);
+  border-color: rgba(125, 211, 252, 0.62);
+  box-shadow:
+    0 20px 56px rgba(14, 165, 233, 0.32),
+    0 0 34px rgba(99, 102, 241, 0.24),
+    0 0 0 1px rgba(255, 255, 255, 0.14) inset,
+    0 1px 0 rgba(255, 255, 255, 0.25) inset;
+}
+
+.theme-toggle-button:hover::before,
+.theme-toggle-button-open::before {
+  opacity: 1;
+  transform: rotate(36deg);
+}
+
+.theme-toggle-button:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.theme-toggle-button:focus-visible {
+  box-shadow:
+    0 20px 56px rgba(14, 165, 233, 0.32),
+    0 0 0 3px rgba(125, 211, 252, 0.28),
+    0 0 0 1px rgba(255, 255, 255, 0.14) inset;
+}
+
+.theme-toggle-button-open {
+  transform: translateY(-1px) scale(1.04);
+  border-color: rgba(167, 139, 250, 0.66);
+  background:
+    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.4), transparent 25%),
+    linear-gradient(135deg, rgba(56, 189, 248, 0.36), rgba(124, 58, 237, 0.32) 50%, rgba(15, 23, 42, 0.78));
+}
+
+.theme-toggle-icon {
+  position: relative;
+  z-index: 1;
+  width: 1.55rem;
+  height: 1.55rem;
+  filter: drop-shadow(0 4px 10px rgba(2, 6, 23, 0.3));
+}
+
+.theme-toggle-moon {
+  color: #e0e7ff;
+}
+
+.theme-toggle-sun {
+  color: #fde68a;
+}
+
+.theme-toggle-sun-ray {
+  color: #fef3c7;
+}
+
+.theme-menu {
   background: var(--app-panel-strong);
   border-color: var(--app-border);
   color: var(--foreground);
@@ -126,6 +360,19 @@ body {
   box-shadow: 0 10px 28px rgba(56, 189, 248, 0.22);
 }
 
+.theme-menu-active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(99, 102, 241, 0.22));
+  color: var(--foreground);
+}
+
+.theme-menu-indicator {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.38);
+}
+
 .theme-toggle-muted {
   color: var(--app-muted);
 }
@@ -133,6 +380,41 @@ body {
 .theme-toggle-muted:hover {
   background: var(--secondary);
   color: var(--foreground);
+}
+
+:root[data-theme="light"] .theme-toggle-button {
+  border-color: rgba(14, 116, 144, 0.28);
+  background:
+    radial-gradient(circle at 26% 20%, rgba(255, 255, 255, 0.95), transparent 28%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.82), rgba(219, 234, 254, 0.82) 46%, rgba(203, 213, 225, 0.76));
+  box-shadow:
+    0 16px 38px rgba(15, 23, 42, 0.16),
+    0 0 28px rgba(14, 165, 233, 0.18),
+    0 0 0 1px rgba(255, 255, 255, 0.8) inset,
+    0 1px 0 rgba(255, 255, 255, 0.88) inset;
+  color: #172033;
+}
+
+:root[data-theme="light"] .theme-toggle-button:hover,
+:root[data-theme="light"] .theme-toggle-button-open {
+  border-color: rgba(2, 132, 199, 0.48);
+  box-shadow:
+    0 20px 48px rgba(15, 23, 42, 0.18),
+    0 0 36px rgba(14, 165, 233, 0.24),
+    0 0 0 1px rgba(255, 255, 255, 0.86) inset,
+    0 1px 0 rgba(255, 255, 255, 0.94) inset;
+}
+
+:root[data-theme="light"] .theme-toggle-moon {
+  color: #334155;
+}
+
+:root[data-theme="light"] .theme-toggle-sun {
+  color: #ca8a04;
+}
+
+:root[data-theme="light"] .theme-toggle-sun-ray {
+  color: #b45309;
 }
 
 .app-chrome :where(h1, h2, h3, h4, h5, h6) {
@@ -151,16 +433,92 @@ body {
   color: var(--adaptive-fg, var(--text-primary));
 }
 
-.app-chrome :where(.text-slate-200, .text-slate-300, .text-slate-300\/80) {
+.app-chrome :where(.text-white\/80, .text-white\/90, .text-slate-200, .text-slate-200\/80, .text-slate-200\/90, .text-slate-300, .text-slate-300\/80, .text-slate-300\/90) {
   color: var(--adaptive-secondary, var(--text-secondary));
 }
 
-.app-chrome :where(.text-slate-400, .text-slate-500) {
+.app-chrome :where(.text-white\/50, .text-white\/60, .text-white\/70, .text-slate-300\/60, .text-slate-300\/70, .text-slate-400, .text-slate-400\/80, .text-slate-400\/90, .text-slate-500) {
   color: var(--adaptive-muted, var(--text-muted));
 }
 
-.app-chrome :where(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-300\/75, .text-cyan-300\/80) {
+.app-chrome :where(.text-white\/30, .text-white\/40, .text-slate-400\/60, .text-slate-400\/70, .text-slate-500\/80) {
+  color: var(--adaptive-subtle, var(--text-subtle));
+}
+
+.app-chrome :where(.text-cyan-100, .text-cyan-200, .text-cyan-200\/80, .text-cyan-300, .text-cyan-300\/75, .text-cyan-300\/80) {
   color: var(--text-helper);
+}
+
+.app-chrome :where(.text-violet-100, .text-violet-200, .text-violet-300, .text-violet-300\/80) {
+  color: color-mix(in oklab, var(--accent-secondary) 64%, var(--text-primary));
+}
+
+.app-chrome :where(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400, .text-orange-100, .text-orange-200, .text-orange-300) {
+  color: var(--warning-text);
+}
+
+.app-chrome :where(.text-red-100, .text-red-200, .text-red-300, .text-red-400) {
+  color: var(--danger-text);
+}
+
+.app-chrome :where(.bg-slate-950, .bg-slate-950\/95, .bg-slate-950\/90, .bg-slate-950\/80, .bg-slate-950\/75, .bg-slate-950\/70, .bg-slate-950\/60, .bg-slate-950\/55, .bg-slate-950\/50, .bg-slate-950\/45, .bg-slate-950\/40, .bg-slate-900\/80) {
+  background-color: var(--bg-card);
+}
+
+.app-chrome :where(.bg-white\/5, .bg-white\/10, .bg-white\/\[0\.03\]) {
+  background-color: var(--bg-control);
+}
+
+.app-chrome :where(.hover\:bg-white\/10:hover, .hover\:bg-white\/15:hover, .hover\:bg-slate-900\/80:hover) {
+  background-color: var(--bg-control-hover);
+}
+
+.app-chrome :where(.border-white\/5, .border-white\/10, .border-white\/15, .border-white\/20, .border-white\/30) {
+  border-color: var(--border-primary);
+}
+
+.app-chrome :where(.border-cyan-300\/15, .border-cyan-300\/20, .border-cyan-300\/25, .border-cyan-300\/30, .border-cyan-300\/40, .border-cyan-300\/45, .border-cyan-300\/50, .border-cyan-300\/60) {
+  border-color: color-mix(in oklab, var(--accent-primary) 36%, var(--border-primary));
+}
+
+.app-chrome :where(.bg-cyan-300\/10, .bg-cyan-400\/20, .bg-cyan-400\/30) {
+  background-color: var(--accent-primary-soft);
+}
+
+.app-chrome :where(.bg-violet-200\/10, .bg-violet-300\/10, .bg-violet-500\/10, .bg-violet-500\/20, .bg-violet-500\/25, .bg-violet-500\/30) {
+  background-color: var(--accent-secondary-soft);
+}
+
+.app-chrome :where(.border-amber-200\/10, .border-amber-200\/15, .border-amber-200\/20, .border-amber-500\/30, .border-amber-500\/50, .border-orange-200\/10) {
+  border-color: var(--warning-border);
+}
+
+.app-chrome :where(.bg-amber-200\/10, .bg-amber-200\/15, .bg-amber-300\/15, .bg-amber-500\/20, .bg-amber-950\/20, .bg-amber-950\/30, .bg-orange-400\/10) {
+  background-color: var(--warning-bg);
+}
+
+.app-chrome :where(.border-red-300\/20, .border-red-500\/10, .border-red-500\/50) {
+  border-color: var(--danger-border);
+}
+
+.app-chrome :where(.bg-red-500\/10, .bg-red-500\/20, .bg-red-950\/20) {
+  background-color: var(--danger-bg);
+}
+
+.app-chrome :where(input:not([type="color"]), textarea, select) {
+  background-color: var(--bg-control);
+  border-color: var(--border-primary);
+  color: var(--text-primary);
+}
+
+.app-chrome :where(input::placeholder, textarea::placeholder) {
+  color: var(--text-subtle);
+  opacity: 1;
+}
+
+.app-chrome :where(button:disabled, input:disabled, textarea:disabled, select:disabled) {
+  color: var(--text-muted);
+  opacity: 0.78;
 }
 
 .app-chrome :where([data-adaptive-control="true"]) {
@@ -203,23 +561,31 @@ body {
   background-color: rgba(255, 255, 255, 0.58);
 }
 
+:root[data-theme="light"] .app-chrome :where([class*="bg-["]) {
+  background: var(--bg-card);
+}
+
 :root[data-theme="light"] .app-chrome :where(.border-white\/5, .border-white\/10, .border-white\/15, .border-white\/20, .border-white\/30) {
   border-color: var(--app-border);
 }
 
-:root[data-theme="light"] .app-chrome :where(.text-white, .text-slate-100, .text-slate-200) {
+:root[data-theme="light"] .app-chrome :where(.text-white, .text-slate-50, .text-slate-100, .text-slate-200) {
   color: var(--text-primary-light);
 }
 
-:root[data-theme="light"] .app-chrome :where(.text-white\/60, .text-white\/80, .text-white\/90, .text-slate-200\/80, .text-slate-200\/90) {
+:root[data-theme="light"] .app-chrome :where(.text-white\/70, .text-white\/80, .text-white\/90, .text-slate-200\/80, .text-slate-200\/90, .text-slate-300, .text-slate-300\/80, .text-slate-300\/90) {
   color: var(--text-secondary-light);
 }
 
-:root[data-theme="light"] .app-chrome :where(.text-slate-300, .text-slate-300\/80, .text-slate-400, .text-slate-500) {
+:root[data-theme="light"] .app-chrome :where(.text-white\/50, .text-white\/60, .text-slate-300\/60, .text-slate-300\/70, .text-slate-400, .text-slate-400\/80, .text-slate-400\/90, .text-slate-500) {
   color: var(--text-muted-light);
 }
 
-:root[data-theme="light"] .app-chrome :where(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-300\/75, .text-cyan-300\/80) {
+:root[data-theme="light"] .app-chrome :where(.text-white\/30, .text-white\/40, .text-slate-400\/60, .text-slate-400\/70, .text-slate-500\/80) {
+  color: var(--text-subtle-light);
+}
+
+:root[data-theme="light"] .app-chrome :where(.text-cyan-100, .text-cyan-200, .text-cyan-200\/80, .text-cyan-300, .text-cyan-300\/75, .text-cyan-300\/80) {
   color: var(--text-accent-light);
 }
 
@@ -233,7 +599,17 @@ body {
 
 :root[data-theme="light"] .app-chrome .placeholder\:text-slate-400::placeholder,
 :root[data-theme="light"] .app-chrome .placeholder\:text-slate-500::placeholder {
-  color: #7c8aa1;
+  color: var(--text-subtle-light);
+  opacity: 1;
+}
+
+:root[data-theme="light"] .app-chrome :where(input::placeholder, textarea::placeholder) {
+  color: var(--text-subtle-light);
+  opacity: 1;
+}
+
+:root[data-theme="light"] .app-chrome :where(button:disabled, input:disabled, textarea:disabled, select:disabled) {
+  opacity: 0.72;
 }
 
 :root[data-theme="light"] .app-chrome input:not([type="color"]),
@@ -272,6 +648,15 @@ body {
   color: inherit;
 }
 
-.app-chrome .flyer-card :where(.text-white, .text-slate-50, .text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-cyan-100, .text-cyan-200, .text-cyan-300) {
+.app-chrome .flyer-card :where(.text-white, .text-white\/60, .text-white\/80, .text-white\/90, .text-slate-50, .text-slate-100, .text-slate-200, .text-slate-200\/80, .text-slate-200\/90, .text-slate-300, .text-slate-300\/80, .text-slate-400, .text-slate-500, .text-cyan-100, .text-cyan-200, .text-cyan-200\/80, .text-cyan-300, .text-cyan-300\/75, .text-cyan-300\/80) {
   color: revert-layer;
+}
+
+.app-chrome .flyer-card :where([class*="bg-["], .bg-white\/5, .bg-white\/10, .bg-cyan-300\/10, .bg-cyan-400\/20, .bg-cyan-400\/30, .bg-violet-200\/10, .bg-violet-300\/10, .bg-violet-500\/10, .bg-violet-500\/20, .bg-violet-500\/25, .bg-violet-500\/30, .bg-amber-200\/10, .bg-amber-200\/15, .bg-amber-300\/15, .bg-amber-500\/20, .bg-amber-950\/20, .bg-amber-950\/30, .bg-orange-400\/10, .bg-red-500\/10, .bg-red-500\/20, .bg-red-950\/20, .bg-slate-950, .bg-slate-950\/95, .bg-slate-950\/90, .bg-slate-950\/80, .bg-slate-950\/75, .bg-slate-950\/70, .bg-slate-950\/60, .bg-slate-950\/55, .bg-slate-950\/50, .bg-slate-950\/45, .bg-slate-950\/40, .bg-slate-900\/80) {
+  background: revert-layer;
+  background-color: revert-layer;
+}
+
+.app-chrome .flyer-card :where(.border-white\/5, .border-white\/10, .border-white\/15, .border-white\/20, .border-white\/30, .border-cyan-300\/15, .border-cyan-300\/20, .border-cyan-300\/25, .border-cyan-300\/30, .border-cyan-300\/40, .border-cyan-300\/45, .border-cyan-300\/50, .border-cyan-300\/60) {
+  border-color: revert-layer;
 }

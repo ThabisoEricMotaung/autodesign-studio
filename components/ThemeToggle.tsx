@@ -1,82 +1,135 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
-type ThemeMode = 'auto' | 'light' | 'dark';
-type ResolvedTheme = 'light' | 'dark';
-
-const THEME_STORAGE_KEY = 'autodesign-theme-mode';
-
-const getTimeTheme = (): ResolvedTheme => {
-  const hour = new Date().getHours();
-  return hour >= 6 && hour < 18 ? 'light' : 'dark';
-};
-
-const resolveTheme = (mode: ThemeMode): ResolvedTheme => (
-  mode === 'auto' ? getTimeTheme() : mode
-);
-
-const getStoredThemeMode = (): ThemeMode => {
-  if (typeof window === 'undefined') return 'auto';
-  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-  return stored === 'light' || stored === 'dark' || stored === 'auto' ? stored : 'auto';
-};
-
-const applyTheme = (mode: ThemeMode) => {
-  const resolvedTheme = resolveTheme(mode);
-  document.documentElement.dataset.themeMode = mode;
-  document.documentElement.dataset.theme = resolvedTheme;
-};
+import { useEffect, useRef, useState } from 'react';
+import {
+  THEME_STORAGE_KEY,
+  applyAdaptiveTheme,
+  getStoredAdaptiveThemeMode,
+  getTimeTheme,
+  resolveAdaptiveTheme,
+  type AdaptiveThemeMode,
+  type ResolvedAdaptiveTheme,
+} from '@/lib/adaptiveTheme';
 
 export default function ThemeToggle() {
-  const [mode, setMode] = useState<ThemeMode>('auto');
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('dark');
+  const [mode, setMode] = useState<AdaptiveThemeMode>(getStoredAdaptiveThemeMode);
+  const [currentTimeTheme, setCurrentTimeTheme] = useState<ResolvedAdaptiveTheme>(getTimeTheme);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const storedMode = getStoredThemeMode();
-    setMode(storedMode);
-    const nextTheme = resolveTheme(storedMode);
-    setResolvedTheme(nextTheme);
-    applyTheme(storedMode);
-  }, []);
-
-  useEffect(() => {
-    applyTheme(mode);
-    setResolvedTheme(resolveTheme(mode));
+    applyAdaptiveTheme(mode);
     window.localStorage.setItem(THEME_STORAGE_KEY, mode);
 
     if (mode !== 'auto') return;
     const interval = window.setInterval(() => {
-      const nextTheme = resolveTheme('auto');
+      const nextTheme = resolveAdaptiveTheme('auto');
       document.documentElement.dataset.theme = nextTheme;
-      setResolvedTheme(nextTheme);
+      setCurrentTimeTheme(nextTheme);
     }, 5 * 60 * 1000);
 
     return () => window.clearInterval(interval);
   }, [mode]);
 
-  const options: ThemeMode[] = ['auto', 'light', 'dark'];
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  const options: AdaptiveThemeMode[] = ['auto', 'light', 'dark'];
+  const resolvedTheme = mode === 'auto' ? currentTimeTheme : mode;
+  const compactLabel = mode === 'auto' ? `Auto theme, currently ${resolvedTheme}` : `${mode} theme`;
 
   return (
-    <div className="theme-toggle fixed right-4 top-4 z-[100] rounded-full border px-1.5 py-1.5 shadow-lg backdrop-blur-2xl">
-      <div className="flex items-center gap-1">
-        {options.map((option) => {
-          const selected = mode === option;
-          return (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setMode(option)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition ${
-                selected ? 'theme-toggle-active' : 'theme-toggle-muted'
-              }`}
-              aria-pressed={selected}
-              title={option === 'auto' ? `Auto Theme (${resolvedTheme})` : `${option} theme`}
-            >
-              {option}
-            </button>
-          );
-        })}
+    <div
+      ref={menuRef}
+      className="theme-toggle-shell fixed right-3 top-3 z-[100] sm:right-4 sm:top-4"
+    >
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setMenuOpen((open) => !open)}
+          className={`theme-toggle-button ${menuOpen ? 'theme-toggle-button-open' : ''}`}
+          aria-label={`Theme menu: ${compactLabel}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          title={`Theme: ${compactLabel}`}
+        >
+          <svg
+            aria-hidden="true"
+            className="theme-toggle-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+          >
+            <path
+              className="theme-toggle-moon"
+              d="M14.8 3.4a7.7 7.7 0 0 0 5.8 12.5 8.6 8.6 0 1 1-5.8-12.5Z"
+              fill="currentColor"
+            />
+            <path
+              className="theme-toggle-sun"
+              d="M8.5 6.9a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z"
+              fill="currentColor"
+            />
+            <path
+              className="theme-toggle-sun-ray"
+              d="M8.5 2.8v1.35M8.5 16.85v1.35M2.8 10.5h1.35M12.85 10.5h1.35M4.47 4.47l.95.95M11.58 15.58l.95.95M12.53 4.47l-.95.95M5.42 15.58l-.95.95"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.55"
+            />
+          </svg>
+        </button>
+        <div
+          className={`theme-menu absolute right-0 top-[calc(100%+0.5rem)] min-w-36 origin-top-right overflow-hidden rounded-2xl border py-1.5 shadow-2xl backdrop-blur-2xl transition duration-200 ${
+            menuOpen
+              ? 'translate-y-0 scale-100 opacity-100'
+              : 'pointer-events-none -translate-y-1 scale-95 opacity-0'
+          }`}
+          role="menu"
+        >
+          {options.map((option) => {
+            const selected = mode === option;
+            return (
+              <button
+                key={option}
+                type="button"
+                onClick={() => {
+                  setMode(option);
+                  setMenuOpen(false);
+                }}
+                className={`flex min-h-11 w-full items-center justify-between px-4 py-2 text-left text-sm font-semibold capitalize transition ${
+                  selected ? 'theme-menu-active' : 'theme-toggle-muted'
+                }`}
+                role="menuitemradio"
+                aria-checked={selected}
+              >
+                <span>{option}</span>
+                {selected && <span className="theme-menu-indicator" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

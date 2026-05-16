@@ -75,6 +75,7 @@ type FlyerTypographyVars = CSSProperties & {
   '--flyer-detail-leading': string;
   '--flyer-headline-lines': string;
   '--flyer-detail-lines': string;
+  '--flyer-radius': string;
 };
 
 type FlyerTextFitContent = Pick<FlyerData, 'headline' | 'details' | 'cta'>;
@@ -95,6 +96,18 @@ type FlyerTypographyScale = {
   detailLeading: string;
 };
 
+type EditorPreferences = {
+  headlineScale: number;
+  detailScale: number;
+  ctaScale: number;
+  ctaWidthPercent: number;
+  contentPaddingScale: number;
+  stackGapScale: number;
+  ctaGapScale: number;
+  cornerRadius: number;
+  imageHeightScale: number;
+};
+
 type EditorSnapshot = {
   data: FlyerData;
   brandKit: BrandKit;
@@ -102,6 +115,7 @@ type EditorSnapshot = {
   layers: LayerState;
   template: FlyerTemplate;
   exportFormat: ExportFormat;
+  preferences: EditorPreferences;
 };
 
 type HistoryState = {
@@ -368,6 +382,18 @@ const DEFAULT_LAYOUT: LayoutState = {
   supportImage: { x: 24, y: 24, size: 180 },
 };
 
+const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
+  headlineScale: 1,
+  detailScale: 1,
+  ctaScale: 1,
+  ctaWidthPercent: 100,
+  contentPaddingScale: 1,
+  stackGapScale: 1,
+  ctaGapScale: 1,
+  cornerRadius: 24,
+  imageHeightScale: 1,
+};
+
 const TYPOGRAPHY_VAR_NAMES = [
   '--flyer-header-size',
   '--flyer-headline-size',
@@ -387,6 +413,7 @@ const TYPOGRAPHY_VAR_NAMES = [
   '--flyer-detail-leading',
   '--flyer-headline-lines',
   '--flyer-detail-lines',
+  '--flyer-radius',
 ] as const;
 
 const TYPOGRAPHY_SCALE_BY_FORMAT: Record<ExportFormat, FlyerTypographyScale> = {
@@ -507,18 +534,30 @@ const getTextFitMetrics = (content?: Partial<FlyerTextFitContent>) => {
   };
 };
 
-const getImageSectionHeight = (formatKey: ExportFormat, hasImageSource: boolean, isExport = false, content?: Partial<FlyerTextFitContent>) => {
+const getImageSectionHeight = (
+  formatKey: ExportFormat,
+  hasImageSource: boolean,
+  isExport = false,
+  content?: Partial<FlyerTextFitContent>,
+  preferences: EditorPreferences = DEFAULT_EDITOR_PREFERENCES,
+) => {
   const format = EXPORT_FORMATS[formatKey];
   const fit = getTextFitMetrics(content);
   const baseRatio = hasImageSource ? IMAGE_HERO_RATIO_BY_FORMAT[formatKey] : IMAGE_PLACEHOLDER_RATIO_BY_FORMAT[formatKey];
   const adaptiveRatio = hasImageSource
     ? clamp(baseRatio - fit.contentPressure * 0.08, 0.28, 0.4)
     : clamp(baseRatio - fit.contentPressure * 0.04, 0.24, 0.32);
-  const height = (isExport ? format.height : format.previewHeight) * adaptiveRatio;
+  const height = (isExport ? format.height : format.previewHeight) * adaptiveRatio * preferences.imageHeightScale;
   return toPx(height);
 };
 
-const getFlyerTypographyVars = (format: ExportFormat, width: number, isExport = false, content?: Partial<FlyerTextFitContent>): FlyerTypographyVars => {
+const getFlyerTypographyVars = (
+  format: ExportFormat,
+  width: number,
+  isExport = false,
+  content?: Partial<FlyerTextFitContent>,
+  preferences: EditorPreferences = DEFAULT_EDITOR_PREFERENCES,
+): FlyerTypographyVars => {
   const scale = TYPOGRAPHY_SCALE_BY_FORMAT[format];
   const fit = getTextFitMetrics(content);
   const ctaText = normalizeEditableText(content?.cta).replace(/\s+/g, ' ').trim();
@@ -527,13 +566,13 @@ const getFlyerTypographyVars = (format: ExportFormat, width: number, isExport = 
   const ctaExportMin = format === 'a4-poster' ? 42 : 52;
   const headlineExportMin = format === 'a4-poster' ? 58 : 68;
   const headlineVisualScale = 0.88;
-  const headlineBase = scaleDimension(width, scale.headline, 34, headlineExportMin, 132) * headlineVisualScale;
-  const detailBase = scaleDimension(width, scale.detail, 20, detailExportMin, 62);
-  const ctaBase = scaleDimension(width, scale.cta, 24, ctaExportMin, 72);
+  const headlineBase = scaleDimension(width, scale.headline, 34, headlineExportMin, 132) * headlineVisualScale * preferences.headlineScale;
+  const detailBase = scaleDimension(width, scale.detail, 20, detailExportMin, 62) * preferences.detailScale;
+  const ctaBase = scaleDimension(width, scale.cta, 24, ctaExportMin, 72) * preferences.ctaScale;
   const headlineMin = width >= 500 ? headlineExportMin * 0.68 : 22;
   const detailMin = width >= 500 ? detailExportMin * 0.78 : 16;
   const ctaMin = width >= 500 ? ctaExportMin * 0.62 : 13;
-  const contentX = scaleDimension(width, scale.contentX * fit.paddingFactor, 16, 34, 96);
+  const contentX = scaleDimension(width, scale.contentX * fit.paddingFactor, 16, 34, 96) * preferences.contentPaddingScale;
   const ctaAvailableWidth = Math.max(120, width - contentX * 2);
   const ctaBasePaddingX = scaleDimension(width, scale.ctaX, 18, 36, 82);
   const ctaPressure = clamp((ctaLength - 18) / 28, 0, 1);
@@ -541,9 +580,10 @@ const getFlyerTypographyVars = (format: ExportFormat, width: number, isExport = 
   const ctaPreferredSize = clamp(ctaBase * fit.ctaFactor, ctaMin, 72);
   const ctaMaxSizeForSingleLine = (ctaAvailableWidth - ctaPaddingX * 2) / (ctaLength * 0.62);
   const ctaSize = clamp(Math.min(ctaPreferredSize, ctaMaxSizeForSingleLine), ctaMin, 72);
-  const ctaSafeWidth = clamp(ctaAvailableWidth, 120, width);
+  const ctaSafeWidth = clamp(ctaAvailableWidth * (preferences.ctaWidthPercent / 100), 120, width);
   const headlineLeading = clamp(Number.parseFloat(scale.headlineLeading) - 0.03 + fit.headlineLeadingBoost * 0.75, 0.86, 0.99);
   const detailLeading = clamp(Number.parseFloat(scale.detailLeading) - fit.detailLeadingReduction, 1.32, Number.parseFloat(scale.detailLeading));
+  const controlRadius = clamp(preferences.cornerRadius, 8, 64);
 
   return {
     '--flyer-header-size': toPx(scaleDimension(width, scale.header, 12, 20, 48)),
@@ -553,10 +593,10 @@ const getFlyerTypographyVars = (format: ExportFormat, width: number, isExport = 
     '--flyer-cta-leading': fit.ctaLeading.toFixed(2),
     '--flyer-cta-max-width': toPx(ctaSafeWidth),
     '--flyer-content-x': toPx(contentX),
-    '--flyer-content-top': toPx(scaleDimension(width, scale.contentTop * fit.paddingFactor, 16, 34, 112)),
-    '--flyer-content-bottom': toPx(scaleDimension(width, scale.contentBottom * fit.paddingFactor, 14, 30, 88)),
-    '--flyer-stack-gap': toPx(scaleDimension(width, scale.stackGap * fit.gapFactor, 10, 20, 72)),
-    '--flyer-cta-gap': toPx(scaleDimension(width, scale.ctaGap * fit.gapFactor, 12, 22, 82)),
+    '--flyer-content-top': toPx(scaleDimension(width, scale.contentTop * fit.paddingFactor, 16, 34, 112) * preferences.contentPaddingScale),
+    '--flyer-content-bottom': toPx(scaleDimension(width, scale.contentBottom * fit.paddingFactor, 14, 30, 88) * preferences.contentPaddingScale),
+    '--flyer-stack-gap': toPx(scaleDimension(width, scale.stackGap * fit.gapFactor, 10, 20, 72) * preferences.stackGapScale),
+    '--flyer-cta-gap': toPx(scaleDimension(width, scale.ctaGap * fit.gapFactor, 12, 22, 82) * preferences.ctaGapScale),
     '--flyer-cta-x': toPx(ctaPaddingX),
     '--flyer-cta-y': toPx(scaleDimension(width, scale.ctaY * fit.paddingFactor * 0.72, 10, isExport ? 18 : 12, 42)),
     '--flyer-cta-safe-width': toPx(ctaSafeWidth),
@@ -564,6 +604,7 @@ const getFlyerTypographyVars = (format: ExportFormat, width: number, isExport = 
     '--flyer-detail-leading': detailLeading.toFixed(2),
     '--flyer-headline-lines': '3',
     '--flyer-detail-lines': String(fit.detailLines),
+    '--flyer-radius': toPx(controlRadius),
   };
 };
 
@@ -665,6 +706,7 @@ const cloneSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => ({
   },
   template: snapshot.template,
   exportFormat: snapshot.exportFormat,
+  preferences: { ...snapshot.preferences },
 });
 
 const normalizeSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => ({
@@ -702,6 +744,7 @@ const normalizeSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => ({
   },
   template: snapshot.template || 'default',
   exportFormat: snapshot.exportFormat || 'instagram-portrait',
+  preferences: { ...DEFAULT_EDITOR_PREFERENCES, ...(snapshot.preferences || {}) },
 });
 
 const createProjectId = () => {
@@ -976,6 +1019,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     layers: DEFAULT_LAYERS,
     template,
     exportFormat: 'instagram-portrait',
+    preferences: DEFAULT_EDITOR_PREFERENCES,
   };
 
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -1004,7 +1048,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const initialDataKeyRef = useRef(getInitialDataKey(initialData));
   const presentRef = useRef(history.present);
   const { present } = history;
-  const { data, brandKit: activeBrandKit, layout, layers, template: activeTemplate, exportFormat } = present;
+  const { data, brandKit: activeBrandKit, layout, layers, template: activeTemplate, exportFormat, preferences } = present;
 
   const createSnapshot = useCallback((overrides?: Partial<EditorSnapshot>): EditorSnapshot => ({
     data: { ...presentRef.current.data },
@@ -1028,6 +1072,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     },
     template: presentRef.current.template,
     exportFormat: presentRef.current.exportFormat,
+    preferences: { ...presentRef.current.preferences },
     ...overrides,
   }), []);
 
@@ -1510,6 +1555,12 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         ? { ...snapshot.data, header: value }
         : snapshot.data,
     }));
+  };
+
+  const updatePreferences = <K extends keyof EditorPreferences>(field: K, value: EditorPreferences[K]) => {
+    const previousSnapshot = createSnapshot();
+    const nextPreferences = { ...presentRef.current.preferences, [field]: value };
+    commitHistory(previousSnapshot, createSnapshot({ preferences: nextPreferences }));
   };
 
   const updateFontStyle = (value: string) => {
@@ -2043,10 +2094,10 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const stackSpacing = 'flyer-text-stack min-h-0 flex-1 space-y-[var(--flyer-stack-gap)]';
   const ctaSpacing = 'mt-[var(--flyer-cta-gap)] flex-none';
   const ctaPadding = 'px-[var(--flyer-cta-x)] py-[var(--flyer-cta-y)]';
-  const previewImageSectionHeight = getImageSectionHeight(exportFormat, hasImage, false, data);
-  const exportImageSectionHeight = previewImageSectionHeight;
-  const typographyVars = getFlyerTypographyVars(exportFormat, previewCaptureSize.width, false, data);
-  const exportTypographyVars = getFlyerTypographyVars(exportFormat, previewCaptureSize.width, false, data);
+  const previewImageSectionHeight = getImageSectionHeight(exportFormat, hasImage, false, data, preferences);
+  const exportImageSectionHeight = getImageSectionHeight(exportFormat, hasImage, true, data, preferences);
+  const typographyVars = getFlyerTypographyVars(exportFormat, previewCaptureSize.width, false, data, preferences);
+  const exportTypographyVars = getFlyerTypographyVars(exportFormat, previewCaptureSize.width, false, data, preferences);
   const flyerLayoutStyles = `.flyer-card .flyer-text-stack { overflow: hidden; } .flyer-card [data-drag-id="cta"] { display: flex; justify-content: center; align-items: center; max-width: 100%; overflow: visible; } .flyer-card [data-drag-id="headline"] h2, .flyer-card .flyer-headline-copy { display: -webkit-box; -webkit-line-clamp: var(--flyer-headline-lines); -webkit-box-orient: vertical; overflow: hidden; } .flyer-card [data-drag-id="details"] p, .flyer-card .flyer-detail-copy { display: -webkit-box; -webkit-line-clamp: var(--flyer-detail-lines); -webkit-box-orient: vertical; overflow: hidden; } .flyer-card [data-drag-id="cta"] button, .flyer-card [data-drag-id="cta"] input, .flyer-card .flyer-cta-copy { box-sizing: border-box; display: inline-flex !important; align-items: center; justify-content: center; flex: 0 0 auto; white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; overflow: visible; text-overflow: clip; text-align: center; line-height: var(--flyer-cta-leading); width: fit-content !important; min-width: max-content; max-width: var(--flyer-cta-safe-width); padding-left: max(var(--flyer-cta-x), 0.875rem); padding-right: max(var(--flyer-cta-x), 0.875rem); } .flyer-card [data-drag-id="cta"] button > *, .flyer-card [data-drag-id="cta"] input > *, .flyer-card .flyer-cta-copy > * { white-space: nowrap !important; }`;
   const imageSafeAreaStyles = `.flyer-card .flyer-image-area { box-sizing: border-box; padding-block: clamp(8px, 1.5cqw, 18px) !important; padding-inline: clamp(10px, 2.2cqw, 24px) !important; } .flyer-card .flyer-image-area img { border-radius: clamp(10px, 1.5cqw, 18px); object-position: center 43%; object-fit: contain; transform: none !important; }`;
 
@@ -2410,8 +2461,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           <div className="rounded-2xl border border-amber-200/10 bg-[radial-gradient(circle_at_top_right,rgba(251,191,36,0.11),transparent_42%),rgba(15,23,42,0.58)] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <h3 className="flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">S</span> Saved Projects</h3>
             <p className="mb-3 mt-1 text-xs text-slate-400">Saved AI and manual editor states.</p>
-            <div className="space-y-3">
-              <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+            <div className="space-y-3 divide-y divide-white/10">
+              <div className="grid gap-2 sm:grid-cols-[1fr_auto] pb-3">
                 <input
                   type="text"
                   value={projectName}
@@ -2428,16 +2479,16 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 </button>
               </div>
 
-              <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+              <div className="max-h-52 space-y-2 overflow-y-auto pr-1 pt-3">
                 {savedProjects.length === 0 ? (
-                  <p className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-slate-300">
+                  <p className="rounded-2xl border border-white/10 bg-slate-950/20 px-3 py-3 text-sm text-slate-300">
                     No saved projects yet.
                   </p>
                 ) : (
                   savedProjects.map((project) => {
                     const source = getProjectSource(project.snapshot, project.source);
                     return (
-                    <div key={project.id} className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                    <div key={project.id} className="rounded-2xl border border-white/10 bg-slate-950/20 p-3">
                       <div className="flex flex-col gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
@@ -2485,7 +2536,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           <div className="rounded-2xl border border-violet-200/10 bg-[radial-gradient(circle_at_bottom_left,rgba(168,85,247,0.12),transparent_40%),rgba(15,23,42,0.58)] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-violet-200/10 text-xs text-violet-100">B</span> Brand Kit</h3>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Business Name</label>
                 <input
@@ -2610,7 +2661,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           <div className="rounded-2xl border border-orange-200/10 bg-[radial-gradient(circle_at_top_right,rgba(251,146,60,0.12),transparent_36%),linear-gradient(135deg,rgba(15,23,42,0.62),rgba(30,27,75,0.35))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-orange-200/10 text-xs text-orange-100">E</span> Edit Flyer Content</h3>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-3 lg:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Header</label>
                 <input
@@ -2849,6 +2900,153 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   )}
                 </div>
               )}
+
+              <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-white/5 p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-900">Design Controls</h4>
+                    <p className="text-xs text-slate-500">Fine-tune layout, type and image balance.</p>
+                  </div>
+                  <span className="text-xs text-slate-400">Live preview</span>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>Headline Size</span>
+                      <span>{Math.round(preferences.headlineScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.8}
+                      max={1.3}
+                      step={0.01}
+                      value={preferences.headlineScale}
+                      onChange={(e) => updatePreferences('headlineScale', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>Details Size</span>
+                      <span>{Math.round(preferences.detailScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.8}
+                      max={1.3}
+                      step={0.01}
+                      value={preferences.detailScale}
+                      onChange={(e) => updatePreferences('detailScale', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>CTA Size</span>
+                      <span>{Math.round(preferences.ctaScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.8}
+                      max={1.3}
+                      step={0.01}
+                      value={preferences.ctaScale}
+                      onChange={(e) => updatePreferences('ctaScale', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>CTA Width</span>
+                      <span>{preferences.ctaWidthPercent}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={60}
+                      max={100}
+                      step={1}
+                      value={preferences.ctaWidthPercent}
+                      onChange={(e) => updatePreferences('ctaWidthPercent', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>Content Spacing</span>
+                      <span>{Math.round(preferences.contentPaddingScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.8}
+                      max={1.2}
+                      step={0.01}
+                      value={preferences.contentPaddingScale}
+                      onChange={(e) => updatePreferences('contentPaddingScale', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>Stack Gap</span>
+                      <span>{Math.round(preferences.stackGapScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.75}
+                      max={1.3}
+                      step={0.01}
+                      value={preferences.stackGapScale}
+                      onChange={(e) => updatePreferences('stackGapScale', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>Button Gap</span>
+                      <span>{Math.round(preferences.ctaGapScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.8}
+                      max={1.4}
+                      step={0.01}
+                      value={preferences.ctaGapScale}
+                      onChange={(e) => updatePreferences('ctaGapScale', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>Image Height</span>
+                      <span>{Math.round(preferences.imageHeightScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.85}
+                      max={1.2}
+                      step={0.01}
+                      value={preferences.imageHeightScale}
+                      onChange={(e) => updatePreferences('imageHeightScale', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                  <label className="space-y-2 text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>Corner Radius</span>
+                      <span>{preferences.cornerRadius}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={8}
+                      max={64}
+                      step={1}
+                      value={preferences.cornerRadius}
+                      onChange={(e) => updatePreferences('cornerRadius', Number(e.target.value))}
+                      className="w-full accent-cyan-500"
+                    />
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -2918,6 +3116,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   boxSizing: 'border-box',
                   width: `min(100%, ${EXPORT_FORMATS[exportFormat].previewWidth}px)`,
                   aspectRatio: `${EXPORT_FORMATS[exportFormat].width} / ${EXPORT_FORMATS[exportFormat].height}`,
+                  borderRadius: 'var(--flyer-radius)',
                   ...typographyVars,
                 }}
               >

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BrandKit } from './FlyerEditor';
 import DarkDropdown from './DarkDropdown';
 
@@ -25,8 +25,30 @@ type ImagePipelineResult = {
 };
 
 export type FlyerTemplate = 'default' | 'luxury' | 'nightclub' | 'restaurant' | 'corporate' | 'street';
+type CreativeGuidanceMode = 'beginner' | 'advanced' | 'creative-director';
+type CreativeSuggestion = {
+  mood: string;
+  visualStyle: string;
+  colorTheme: string;
+};
+type AutofillSuggestion = CreativeSuggestion & {
+  eventType: string;
+  headline: string;
+  cta: string;
+  targetAudience: string;
+  chips: string[];
+};
+type CreativeFieldTouched = {
+  eventType: boolean;
+  mood: boolean;
+  visualStyle: boolean;
+  colorTheme: boolean;
+  headline: boolean;
+  cta: boolean;
+  targetAudience: boolean;
+};
 
-const MAX_PROMPT_LENGTH = 1200;
+const RECOMMENDED_PROMPT_LENGTH = 5000;
 const MAX_IMPORT_FILE_SIZE = 8 * 1024 * 1024;
 const GENERATION_TIMEOUT_MS = 90000;
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
@@ -43,6 +65,12 @@ const DESIGN_TYPE_OPTIONS = [
   { value: 'social', label: 'Social Media' },
 ];
 
+const CREATIVE_GUIDANCE_OPTIONS = [
+  { value: 'beginner', label: 'Beginner' },
+  { value: 'advanced', label: 'Advanced' },
+  { value: 'creative-director', label: 'Creative Director' },
+];
+
 const EVENT_TYPE_OPTIONS = [
   { value: 'Rooftop Party', label: 'Rooftop Party' },
   { value: 'Luxury Networking', label: 'Luxury Networking' },
@@ -50,24 +78,76 @@ const EVENT_TYPE_OPTIONS = [
   { value: 'Fashion Event', label: 'Fashion Event' },
   { value: 'Club Launch', label: 'Club Launch' },
   { value: 'Restaurant Promo', label: 'Restaurant Promo' },
+  { value: 'Corporate Event', label: 'Corporate Event' },
+  { value: 'Product Launch', label: 'Product Launch' },
+  { value: 'Podcast Promo', label: 'Podcast Promo' },
+  { value: 'Live Music Event', label: 'Live Music Event' },
+  { value: 'DJ Night', label: 'DJ Night' },
+  { value: 'Wine Tasting', label: 'Wine Tasting' },
+  { value: 'Art Exhibition', label: 'Art Exhibition' },
+  { value: 'Brunch Event', label: 'Brunch Event' },
+  { value: 'Tech Meetup', label: 'Tech Meetup' },
+  { value: 'University Event', label: 'University Event' },
+  { value: 'Church Conference', label: 'Church Conference' },
+  { value: 'Fitness Campaign', label: 'Fitness Campaign' },
+  { value: 'Real Estate Showcase', label: 'Real Estate Showcase' },
+  { value: 'Wedding Reception', label: 'Wedding Reception' },
+  { value: 'Birthday Celebration', label: 'Birthday Celebration' },
+  { value: 'Luxury Brand Promo', label: 'Luxury Brand Promo' },
+  { value: 'Business Seminar', label: 'Business Seminar' },
+  { value: 'Workshop / Masterclass', label: 'Workshop / Masterclass' },
+  { value: 'Food Festival', label: 'Food Festival' },
+  { value: 'Travel Experience', label: 'Travel Experience' },
 ];
 
 const MOOD_OPTIONS = [
   { value: 'Luxury', label: 'Luxury' },
-  { value: 'Energetic', label: 'Energetic' },
   { value: 'Elegant', label: 'Elegant' },
-  { value: 'Sunset', label: 'Sunset' },
+  { value: 'Bold', label: 'Bold' },
+  { value: 'Energetic', label: 'Energetic' },
   { value: 'Futuristic', label: 'Futuristic' },
+  { value: 'Minimalist', label: 'Minimalist' },
+  { value: 'Sophisticated', label: 'Sophisticated' },
+  { value: 'Vibrant', label: 'Vibrant' },
   { value: 'Romantic', label: 'Romantic' },
+  { value: 'Dark Luxury', label: 'Dark Luxury' },
+  { value: 'Neon', label: 'Neon' },
+  { value: 'Editorial', label: 'Editorial' },
+  { value: 'Luxury Street', label: 'Luxury Street' },
+  { value: 'Premium Corporate', label: 'Premium Corporate' },
+  { value: 'Afrocentric', label: 'Afrocentric' },
+  { value: 'Tropical', label: 'Tropical' },
+  { value: 'Moody', label: 'Moody' },
+  { value: 'Playful', label: 'Playful' },
+  { value: 'High Fashion', label: 'High Fashion' },
+  { value: 'Cinematic Noir', label: 'Cinematic Noir' },
+  { value: 'Organic', label: 'Organic' },
+  { value: 'Techy', label: 'Techy' },
+  { value: 'Clean Modern', label: 'Clean Modern' },
 ];
 
 const VISUAL_STYLE_OPTIONS = [
   { value: 'Cinematic', label: 'Cinematic' },
   { value: 'Editorial', label: 'Editorial' },
-  { value: 'Minimalist', label: 'Minimalist' },
-  { value: 'Luxury Photography', label: 'Luxury Photography' },
-  { value: 'Neon Nightlife', label: 'Neon Nightlife' },
-  { value: 'Corporate Premium', label: 'Corporate Premium' },
+  { value: 'Magazine Style', label: 'Magazine Style' },
+  { value: 'Luxury Branding', label: 'Luxury Branding' },
+  { value: 'Street Photography', label: 'Street Photography' },
+  { value: 'Hyperrealistic', label: 'Hyperrealistic' },
+  { value: 'Minimal', label: 'Minimal' },
+  { value: 'Retro', label: 'Retro' },
+  { value: 'Film Look', label: 'Film Look' },
+  { value: 'Neon Cyberpunk', label: 'Neon Cyberpunk' },
+  { value: 'Matte Luxury', label: 'Matte Luxury' },
+  { value: 'Studio Photography', label: 'Studio Photography' },
+  { value: 'Vogue Inspired', label: 'Vogue Inspired' },
+  { value: 'Apple Style', label: 'Apple Style' },
+  { value: 'Futuristic UI', label: 'Futuristic UI' },
+  { value: '3D Render', label: '3D Render' },
+  { value: 'Luxury Gold', label: 'Luxury Gold' },
+  { value: 'Afro Luxury', label: 'Afro Luxury' },
+  { value: 'Architectural', label: 'Architectural' },
+  { value: 'Luxury Lifestyle', label: 'Luxury Lifestyle' },
+  { value: 'Dark Mode Aesthetic', label: 'Dark Mode Aesthetic' },
 ];
 
 const AUDIENCE_OPTIONS = [
@@ -80,12 +160,208 @@ const AUDIENCE_OPTIONS = [
 ];
 
 const COLOR_THEME_OPTIONS = [
-  { value: 'Deep navy, warm gold, soft ivory', label: 'Navy + Gold' },
-  { value: 'Warm purple, muted orange, black', label: 'Purple + Orange' },
-  { value: 'Charcoal, champagne, emerald', label: 'Champagne Green' },
-  { value: 'Midnight blue, neon cyan, magenta', label: 'Neon Night' },
-  { value: 'Cream, terracotta, espresso', label: 'Editorial Warm' },
-  { value: 'Black, silver, electric blue', label: 'Premium Tech' },
+  { value: 'Navy + Gold', label: 'Navy + Gold' },
+  { value: 'Black + Gold', label: 'Black + Gold' },
+  { value: 'Emerald + Ivory', label: 'Emerald + Ivory' },
+  { value: 'Monochrome', label: 'Monochrome' },
+  { value: 'Rose Gold', label: 'Rose Gold' },
+  { value: 'Neon Purple', label: 'Neon Purple' },
+  { value: 'Matte Black', label: 'Matte Black' },
+  { value: 'Royal Blue', label: 'Royal Blue' },
+  { value: 'Champagne Cream', label: 'Champagne Cream' },
+  { value: 'Afro Earth Tones', label: 'Afro Earth Tones' },
+  { value: 'Sunset Orange', label: 'Sunset Orange' },
+  { value: 'Luxury Red', label: 'Luxury Red' },
+  { value: 'Silver + White', label: 'Silver + White' },
+  { value: 'Forest Green', label: 'Forest Green' },
+  { value: 'Tech Blue', label: 'Tech Blue' },
+  { value: 'Cyber Neon', label: 'Cyber Neon' },
+  { value: 'Coffee Beige', label: 'Coffee Beige' },
+  { value: 'Dark Emerald', label: 'Dark Emerald' },
+  { value: 'Minimal White', label: 'Minimal White' },
+  { value: 'Deep Burgundy', label: 'Deep Burgundy' },
+];
+
+const SMART_EVENT_SUGGESTIONS: Record<string, CreativeSuggestion> = {
+  'Rooftop Party': { mood: 'Luxury', visualStyle: 'Cinematic', colorTheme: 'Navy + Gold' },
+  'Tech Meetup': { mood: 'Futuristic', visualStyle: 'Apple Style', colorTheme: 'Tech Blue' },
+  'Fashion Event': { mood: 'High Fashion', visualStyle: 'Editorial', colorTheme: 'Black + Gold' },
+  'Luxury Networking': { mood: 'Sophisticated', visualStyle: 'Luxury Branding', colorTheme: 'Champagne Cream' },
+  'Jazz Night': { mood: 'Elegant', visualStyle: 'Film Look', colorTheme: 'Navy + Gold' },
+  'Club Launch': { mood: 'Neon', visualStyle: 'Neon Cyberpunk', colorTheme: 'Cyber Neon' },
+  'Restaurant Promo': { mood: 'Romantic', visualStyle: 'Studio Photography', colorTheme: 'Coffee Beige' },
+  'Corporate Event': { mood: 'Premium Corporate', visualStyle: 'Apple Style', colorTheme: 'Silver + White' },
+  'Product Launch': { mood: 'Clean Modern', visualStyle: '3D Render', colorTheme: 'Tech Blue' },
+  'Podcast Promo': { mood: 'Bold', visualStyle: 'Studio Photography', colorTheme: 'Monochrome' },
+  'Live Music Event': { mood: 'Energetic', visualStyle: 'Film Look', colorTheme: 'Sunset Orange' },
+  'DJ Night': { mood: 'Dark Luxury', visualStyle: 'Dark Mode Aesthetic', colorTheme: 'Neon Purple' },
+  'Wine Tasting': { mood: 'Elegant', visualStyle: 'Luxury Lifestyle', colorTheme: 'Deep Burgundy' },
+  'Art Exhibition': { mood: 'Editorial', visualStyle: 'Magazine Style', colorTheme: 'Minimal White' },
+  'Brunch Event': { mood: 'Playful', visualStyle: 'Editorial', colorTheme: 'Champagne Cream' },
+  'University Event': { mood: 'Vibrant', visualStyle: 'Street Photography', colorTheme: 'Royal Blue' },
+  'Church Conference': { mood: 'Sophisticated', visualStyle: 'Minimal', colorTheme: 'Emerald + Ivory' },
+  'Fitness Campaign': { mood: 'Energetic', visualStyle: 'Hyperrealistic', colorTheme: 'Tech Blue' },
+  'Real Estate Showcase': { mood: 'Luxury', visualStyle: 'Architectural', colorTheme: 'Emerald + Ivory' },
+  'Wedding Reception': { mood: 'Romantic', visualStyle: 'Luxury Lifestyle', colorTheme: 'Rose Gold' },
+  'Birthday Celebration': { mood: 'Playful', visualStyle: 'Studio Photography', colorTheme: 'Sunset Orange' },
+  'Luxury Brand Promo': { mood: 'Dark Luxury', visualStyle: 'Matte Luxury', colorTheme: 'Black + Gold' },
+  'Business Seminar': { mood: 'Premium Corporate', visualStyle: 'Apple Style', colorTheme: 'Royal Blue' },
+  'Workshop / Masterclass': { mood: 'Clean Modern', visualStyle: 'Minimal', colorTheme: 'Monochrome' },
+  'Food Festival': { mood: 'Vibrant', visualStyle: 'Street Photography', colorTheme: 'Afro Earth Tones' },
+  'Travel Experience': { mood: 'Tropical', visualStyle: 'Luxury Lifestyle', colorTheme: 'Sunset Orange' },
+};
+
+const EVENT_SEMANTIC_HINTS: Record<string, string[]> = {
+  'Rooftop Party': ['rooftop', 'skyline', 'terrace', 'sunset social'],
+  'Luxury Networking': ['networking', 'young professionals', 'professional mixer', 'vip networking', 'luxury rooftop networking'],
+  'Jazz Night': ['jazz', 'saxophone', 'lounge music', 'live jazz'],
+  'Fashion Event': ['fashion', 'runway', 'style launch', 'high fashion', 'couture'],
+  'Club Launch': ['club launch', 'nightclub launch', 'new club', 'venue launch'],
+  'Restaurant Promo': ['restaurant', 'dinner', 'menu', 'chef', 'table booking'],
+  'Corporate Event': ['corporate', 'company event', 'business event', 'executive'],
+  'Product Launch': ['product launch', 'launch campaign', 'new product', 'drop'],
+  'Podcast Promo': ['podcast', 'episode', 'hosted by', 'listen now'],
+  'Live Music Event': ['live music', 'band', 'concert', 'performance'],
+  'DJ Night': ['dj', 'dance floor', 'afrobeats', 'house music', 'nightlife'],
+  'Wine Tasting': ['wine', 'tasting', 'vineyard', 'sommelier'],
+  'Art Exhibition': ['art', 'exhibition', 'gallery', 'artist showcase'],
+  'Brunch Event': ['brunch', 'breakfast', 'sunday social', 'day party'],
+  'Tech Meetup': ['tech', 'ai startup', 'startup', 'meetup', 'conference', 'saas', 'founders', 'developer'],
+  'University Event': ['university', 'campus', 'student', 'varsity'],
+  'Church Conference': ['church', 'faith', 'conference', 'ministry'],
+  'Fitness Campaign': ['fitness', 'gym', 'wellness', 'training', 'workout'],
+  'Real Estate Showcase': ['real estate', 'property', 'showcase', 'open house', 'development'],
+  'Wedding Reception': ['wedding', 'reception', 'bride', 'groom'],
+  'Birthday Celebration': ['birthday', 'celebration', 'party'],
+  'Luxury Brand Promo': ['luxury brand', 'premium brand', 'brand promo', 'exclusive collection'],
+  'Business Seminar': ['seminar', 'business seminar', 'masterclass', 'leadership'],
+  'Workshop / Masterclass': ['workshop', 'masterclass', 'training session', 'class'],
+  'Food Festival': ['food festival', 'festival', 'street food', 'market'],
+  'Travel Experience': ['travel', 'experience', 'tourism', 'destination', 'getaway'],
+};
+
+const MOOD_SEMANTIC_HINTS: Record<string, string[]> = {
+  Luxury: ['luxury', 'premium', 'exclusive', 'vip'],
+  Elegant: ['elegant', 'refined', 'classy'],
+  Bold: ['bold', 'striking', 'powerful'],
+  Energetic: ['energetic', 'dynamic', 'high energy'],
+  Futuristic: ['futuristic', 'ai', 'future', 'innovation', 'startup'],
+  Minimalist: ['minimalist', 'minimal', 'clean'],
+  Sophisticated: ['sophisticated', 'networking', 'professional', 'executive'],
+  Vibrant: ['vibrant', 'colorful', 'festival'],
+  Romantic: ['romantic', 'date night', 'wedding'],
+  'Dark Luxury': ['dark luxury', 'nightlife', 'black tie'],
+  Neon: ['neon', 'cyber', 'glow'],
+  Editorial: ['editorial', 'magazine', 'campaign'],
+  'Luxury Street': ['street luxury', 'urban luxury', 'luxury street'],
+  'Premium Corporate': ['premium corporate', 'corporate', 'business'],
+  Afrocentric: ['afrocentric', 'african', 'afro', 'johannesburg', 'joburg'],
+  Tropical: ['tropical', 'travel', 'resort'],
+  Moody: ['moody', 'atmospheric'],
+  Playful: ['playful', 'fun', 'birthday'],
+  'High Fashion': ['high fashion', 'runway', 'couture'],
+  'Cinematic Noir': ['noir', 'cinematic noir'],
+  Organic: ['organic', 'natural', 'earthy'],
+  Techy: ['techy', 'tech', 'developer'],
+  'Clean Modern': ['clean modern', 'modern', 'clean'],
+};
+
+const STYLE_SEMANTIC_HINTS: Record<string, string[]> = {
+  Cinematic: ['cinematic', 'movie', 'nightlife energy', 'dramatic'],
+  Editorial: ['editorial', 'fashion', 'magazine'],
+  'Magazine Style': ['magazine', 'cover story'],
+  'Luxury Branding': ['luxury branding', 'brand system', 'premium brand'],
+  'Street Photography': ['street photography', 'urban', 'street'],
+  Hyperrealistic: ['hyperrealistic', 'realistic'],
+  Minimal: ['minimal', 'minimalist'],
+  Retro: ['retro', 'vintage'],
+  'Film Look': ['film look', 'film grain', 'analog'],
+  'Neon Cyberpunk': ['cyberpunk', 'neon'],
+  'Matte Luxury': ['matte luxury', 'matte black'],
+  'Studio Photography': ['studio', 'portrait', 'product photo'],
+  'Vogue Inspired': ['vogue', 'high fashion', 'runway'],
+  'Apple Style': ['apple style', 'startup', 'ai', 'tech', 'modern corporate'],
+  'Futuristic UI': ['futuristic ui', 'interface', 'dashboard'],
+  '3D Render': ['3d', 'render'],
+  'Luxury Gold': ['gold', 'luxury gold'],
+  'Afro Luxury': ['afro luxury', 'afrocentric luxury'],
+  Architectural: ['architectural', 'property', 'real estate'],
+  'Luxury Lifestyle': ['lifestyle', 'luxury lifestyle', 'travel'],
+  'Dark Mode Aesthetic': ['dark mode', 'nightlife', 'dark aesthetic'],
+};
+
+const COLOR_SEMANTIC_HINTS: Record<string, string[]> = {
+  'Navy + Gold': ['navy gold', 'navy + gold', 'rooftop', 'networking'],
+  'Black + Gold': ['black gold', 'black + gold', 'fashion', 'luxury'],
+  'Emerald + Ivory': ['emerald', 'ivory', 'property', 'church'],
+  Monochrome: ['monochrome', 'black and white', 'minimal'],
+  'Rose Gold': ['rose gold', 'wedding', 'feminine'],
+  'Neon Purple': ['neon purple', 'purple', 'dj'],
+  'Matte Black': ['matte black', 'black'],
+  'Royal Blue': ['royal blue', 'university', 'business'],
+  'Champagne Cream': ['champagne', 'cream', 'elegant'],
+  'Afro Earth Tones': ['earth tones', 'afro', 'afrocentric', 'earthy'],
+  'Sunset Orange': ['sunset', 'orange', 'warm'],
+  'Luxury Red': ['red', 'luxury red'],
+  'Silver + White': ['silver white', 'silver + white', 'corporate'],
+  'Forest Green': ['forest green', 'green', 'organic'],
+  'Tech Blue': ['tech blue', 'tech', 'ai', 'startup'],
+  'Cyber Neon': ['cyber neon', 'cyber', 'neon'],
+  'Coffee Beige': ['coffee', 'beige', 'restaurant'],
+  'Dark Emerald': ['dark emerald', 'emerald nightlife'],
+  'Minimal White': ['minimal white', 'white', 'gallery'],
+  'Deep Burgundy': ['burgundy', 'wine'],
+};
+
+const CTA_BY_EVENT: Record<string, string> = {
+  'Rooftop Party': 'Reserve Your Spot',
+  'Luxury Networking': 'Reserve Now',
+  'Jazz Night': 'Reserve Now',
+  'Fashion Event': 'RSVP Now',
+  'Club Launch': 'Join The Launch',
+  'Restaurant Promo': 'Book A Table',
+  'Corporate Event': 'Register Now',
+  'Product Launch': 'Discover More',
+  'Podcast Promo': 'Listen Now',
+  'Live Music Event': 'Get Tickets',
+  'DJ Night': 'Book Your Spot',
+  'Wine Tasting': 'Reserve A Seat',
+  'Art Exhibition': 'View The Collection',
+  'Brunch Event': 'Book Brunch',
+  'Tech Meetup': 'Register Now',
+  'University Event': 'Join Us',
+  'Church Conference': 'Register Today',
+  'Fitness Campaign': 'Start Today',
+  'Real Estate Showcase': 'Book A Viewing',
+  'Wedding Reception': 'RSVP Today',
+  'Birthday Celebration': 'Celebrate With Us',
+  'Luxury Brand Promo': 'Shop The Drop',
+  'Business Seminar': 'Reserve Your Seat',
+  'Workshop / Masterclass': 'Save Your Seat',
+  'Food Festival': 'Get Tickets',
+  'Travel Experience': 'Book The Experience',
+};
+
+const AUDIENCE_SEMANTIC_HINTS: Record<string, string[]> = {
+  'Young professionals': ['young professionals', 'networking', 'startup', 'rooftop', 'joburg', 'johannesburg'],
+  'VIP guests': ['vip', 'exclusive', 'luxury', 'private'],
+  'Local food lovers': ['food', 'restaurant', 'brunch', 'chef', 'dinner'],
+  'Creative community': ['creative', 'fashion', 'art', 'gallery', 'music'],
+  'Corporate teams': ['corporate', 'business', 'teams', 'company', 'seminar'],
+  'Nightlife crowd': ['nightlife', 'club', 'dj', 'party', 'dance'],
+};
+
+const CHIP_HINTS = [
+  'Luxury',
+  'Cinematic',
+  'Elegant',
+  'Corporate',
+  'Afrocentric',
+  'Futuristic',
+  'Nightlife',
+  'Editorial',
+  'Minimal',
+  'VIP',
 ];
 
 const PROMPT_EXAMPLES = [
@@ -97,17 +373,17 @@ const PROMPT_EXAMPLES = [
     visualStyle: 'Cinematic',
     headline: 'Midnight Jazz Sessions',
     cta: 'Reserve Now',
-    colorTheme: 'Deep navy, warm gold, soft ivory',
+    colorTheme: 'Navy + Gold',
   },
   {
     eventType: 'Rooftop Party',
-    mood: 'Sunset',
+    mood: 'Luxury',
     location: 'city rooftop',
     audience: 'Young professionals',
-    visualStyle: 'Luxury Photography',
+    visualStyle: 'Luxury Lifestyle',
     headline: 'Golden Hour Social',
     cta: 'Book Your Spot',
-    colorTheme: 'Warm purple, muted orange, black',
+    colorTheme: 'Sunset Orange',
   },
   {
     eventType: 'Restaurant Promo',
@@ -117,11 +393,78 @@ const PROMPT_EXAMPLES = [
     visualStyle: 'Editorial',
     headline: 'Dinner Under The Lights',
     cta: 'Book A Table',
-    colorTheme: 'Cream, terracotta, espresso',
+    colorTheme: 'Coffee Beige',
   },
 ] as const;
 
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+const normalizeBrief = (value: string) => value.toLowerCase().replace(/[^a-z0-9+/\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+const scoreHints = (normalizedBrief: string, hints: string[]) => hints.reduce((score, hint) => {
+  const normalizedHint = normalizeBrief(hint);
+  if (!normalizedHint) return score;
+  if (normalizedBrief.includes(normalizedHint)) return score + Math.max(3, normalizedHint.split(' ').length * 2);
+
+  const hintWords = normalizedHint.split(' ').filter((word) => word.length > 2);
+  return score + hintWords.filter((word) => normalizedBrief.includes(word)).length;
+}, 0);
+
+const pickSemanticMatch = (normalizedBrief: string, hintsByValue: Record<string, string[]>, fallback: string) => {
+  let bestValue = fallback;
+  let bestScore = 0;
+
+  Object.entries(hintsByValue).forEach(([value, hints]) => {
+    const score = scoreHints(normalizedBrief, [value, ...hints]);
+    if (score > bestScore) {
+      bestScore = score;
+      bestValue = value;
+    }
+  });
+
+  return bestValue;
+};
+
+const toTitleCase = (value: string) => value.replace(/\w\S*/g, (word) => `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`);
+
+const buildHeadlineSuggestion = (brief: string, eventType: string, mood: string) => {
+  const normalizedBrief = normalizeBrief(brief);
+  if (normalizedBrief.includes('ai startup')) return 'Future Founders Forum';
+  if (normalizedBrief.includes('rooftop') && normalizedBrief.includes('networking')) return 'Skyline Social Club';
+  if (normalizedBrief.includes('fashion')) return 'After Dark Atelier';
+  if (normalizedBrief.includes('jazz')) return 'Midnight Jazz Sessions';
+  if (normalizedBrief.includes('restaurant')) return 'Dinner Under The Lights';
+  if (normalizedBrief.includes('wine')) return 'The Private Tasting Room';
+  if (normalizedBrief.includes('real estate') || normalizedBrief.includes('property')) return 'Signature Property Showcase';
+  if (normalizedBrief.includes('wedding')) return 'An Elegant Evening Reception';
+
+  const eventName = eventType.replace(/\s*\/\s*/g, ' ');
+  return `${mood} ${toTitleCase(eventName)}`;
+};
+
+const buildAutofillSuggestion = (brief: string): AutofillSuggestion => {
+  const normalizedBrief = normalizeBrief(brief);
+  const eventType = pickSemanticMatch(normalizedBrief, EVENT_SEMANTIC_HINTS, 'Rooftop Party');
+  const eventSuggestion = SMART_EVENT_SUGGESTIONS[eventType] ?? SMART_EVENT_SUGGESTIONS['Rooftop Party'];
+  const mood = pickSemanticMatch(normalizedBrief, MOOD_SEMANTIC_HINTS, eventSuggestion.mood);
+  const visualStyle = pickSemanticMatch(normalizedBrief, STYLE_SEMANTIC_HINTS, eventSuggestion.visualStyle);
+  const colorTheme = pickSemanticMatch(normalizedBrief, COLOR_SEMANTIC_HINTS, eventSuggestion.colorTheme);
+  const targetAudience = pickSemanticMatch(normalizedBrief, AUDIENCE_SEMANTIC_HINTS, 'Young professionals');
+  const cta = CTA_BY_EVENT[eventType] ?? 'Reserve Now';
+  const headline = buildHeadlineSuggestion(brief, eventType, mood);
+  const chips = CHIP_HINTS.filter((chip) => normalizedBrief.includes(normalizeBrief(chip)) || [mood, visualStyle, colorTheme, eventType, targetAudience].join(' ').includes(chip)).slice(0, 4);
+
+  return {
+    eventType,
+    mood,
+    visualStyle,
+    colorTheme,
+    targetAudience,
+    headline,
+    cta,
+    chips: chips.length ? chips : [mood, visualStyle, colorTheme, targetAudience].slice(0, 4),
+  };
+};
 
 const readJsonResponse = async (response: Response) => {
   try {
@@ -320,7 +663,7 @@ function FlyerTemplateDropdown({
         aria-expanded={open}
         aria-label={`${modeLabel} Template`}
         onClick={() => setOpen((current) => !current)}
-        className="flex w-full items-center justify-between gap-3 rounded-3xl border border-white/15 bg-slate-950/75 px-4 py-3 text-left text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] outline-none transition hover:bg-slate-900/80 focus:border-cyan-300/60 focus:bg-slate-950/90 focus:ring-2 focus:ring-cyan-300/25"
+        className="adaptive-control adaptive-focus flex w-full items-center justify-between gap-3 rounded-3xl border px-4 py-3 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] outline-none transition"
       >
         <span>{selectedOption.label}</span>
         <span className={`text-xs text-cyan-200 transition ${open ? 'rotate-180' : ''}`} aria-hidden="true">v</span>
@@ -330,7 +673,7 @@ function FlyerTemplateDropdown({
         <div
           role="listbox"
           aria-label={`${modeLabel} Template options`}
-          className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-3xl border border-white/15 bg-slate-950/95 p-1.5 text-white shadow-[0_24px_70px_rgba(15,23,42,0.55)] backdrop-blur-3xl"
+          className="adaptive-surface absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-3xl border p-1.5 shadow-[0_24px_70px_rgba(15,23,42,0.55)] backdrop-blur-3xl"
         >
           {options.map((option) => {
             const selected = option.value === value;
@@ -343,8 +686,8 @@ function FlyerTemplateDropdown({
                 onClick={() => chooseTemplate(option.value as FlyerTemplate)}
                 className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition ${
                   selected
-                    ? 'bg-gradient-to-r from-cyan-400/30 to-violet-500/30 text-white ring-1 ring-cyan-300/30'
-                    : 'text-slate-200 hover:bg-gradient-to-r hover:from-cyan-400/20 hover:to-violet-500/20 hover:text-white'
+                    ? 'theme-menu-active text-primary ring-1 ring-cyan-300/30'
+                    : 'text-secondary hover:bg-white/10 hover:text-primary'
                 }`}
               >
                 {option.label}
@@ -373,16 +716,31 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   const [result, setResult] = useState<GenerationResult | null>(null);
   const [error, setError] = useState('');
   const [promptHelpOpen, setPromptHelpOpen] = useState(false);
+  const [brandEventDescription, setBrandEventDescription] = useState('');
+  const [autofillLoading, setAutofillLoading] = useState(false);
+  const [lastAutofillSuggestion, setLastAutofillSuggestion] = useState<AutofillSuggestion | null>(null);
+  const [creativeGuidanceMode, setCreativeGuidanceMode] = useState<CreativeGuidanceMode>('beginner');
   const [eventType, setEventType] = useState(EVENT_TYPE_OPTIONS[0].value);
-  const [mood, setMood] = useState(MOOD_OPTIONS[0].value);
+  const [mood, setMood] = useState(SMART_EVENT_SUGGESTIONS[EVENT_TYPE_OPTIONS[0].value]?.mood ?? '');
   const [location, setLocation] = useState('');
   const [targetAudience, setTargetAudience] = useState(AUDIENCE_OPTIONS[0].value);
-  const [visualStyle, setVisualStyle] = useState(VISUAL_STYLE_OPTIONS[0].value);
+  const [visualStyle, setVisualStyle] = useState(SMART_EVENT_SUGGESTIONS[EVENT_TYPE_OPTIONS[0].value]?.visualStyle ?? '');
   const [headline, setHeadline] = useState('');
   const [cta, setCta] = useState('');
-  const [colorTheme, setColorTheme] = useState(COLOR_THEME_OPTIONS[0].value);
+  const [colorTheme, setColorTheme] = useState(SMART_EVENT_SUGGESTIONS[EVENT_TYPE_OPTIONS[0].value]?.colorTheme ?? '');
+  const [creativeFieldTouched, setCreativeFieldTouched] = useState<CreativeFieldTouched>({
+    eventType: false,
+    mood: false,
+    visualStyle: false,
+    colorTheme: false,
+    headline: false,
+    cta: false,
+    targetAudience: false,
+  });
   const activeGenerationIdRef = useRef(0);
   const activeGenerationControllerRef = useRef<AbortController | null>(null);
+  const autofillCacheRef = useRef<Map<string, AutofillSuggestion>>(new Map());
+  const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
   const templateOptions = TEMPLATE_OPTIONS_BY_TYPE[type] ?? TEMPLATE_OPTIONS_BY_TYPE.flyer;
   const activeTemplate = selectedTemplate || templateOptions[0].value;
 
@@ -392,21 +750,135 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
     }
   }, [activeTemplate, onTemplateChange, templateOptions]);
 
+  const currentSuggestion = SMART_EVENT_SUGGESTIONS[eventType];
+  const activeMood = mood || currentSuggestion?.mood || '';
+  const activeVisualStyle = visualStyle || currentSuggestion?.visualStyle || '';
+  const activeColorTheme = colorTheme || currentSuggestion?.colorTheme || '';
+  const guidanceModeCopy: Record<CreativeGuidanceMode, string> = {
+    beginner: 'Use beginner-friendly structure, clear hierarchy, and strong defaults.',
+    advanced: 'Balance creative flexibility with production-ready composition and copy.',
+    'creative-director': 'Treat this as a senior creative direction brief with polished art direction and fewer assumptions.',
+  };
+
+  const applySmartSuggestion = (nextEventType: string) => {
+    const suggestion = SMART_EVENT_SUGGESTIONS[nextEventType];
+    if (!suggestion) return;
+
+    if (!creativeFieldTouched.mood) setMood(suggestion.mood);
+    if (!creativeFieldTouched.visualStyle) setVisualStyle(suggestion.visualStyle);
+    if (!creativeFieldTouched.colorTheme) setColorTheme(suggestion.colorTheme);
+  };
+
+  const handleEventTypeChange = (nextEventType: string) => {
+    setCreativeFieldTouched((current) => ({ ...current, eventType: true }));
+    setEventType(nextEventType);
+    applySmartSuggestion(nextEventType);
+  };
+
+  const handleMoodChange = (nextMood: string) => {
+    setCreativeFieldTouched((current) => ({ ...current, mood: true }));
+    setMood(nextMood);
+  };
+
+  const handleVisualStyleChange = (nextVisualStyle: string) => {
+    setCreativeFieldTouched((current) => ({ ...current, visualStyle: true }));
+    setVisualStyle(nextVisualStyle);
+  };
+
+  const handleColorThemeChange = (nextColorTheme: string) => {
+    setCreativeFieldTouched((current) => ({ ...current, colorTheme: true }));
+    setColorTheme(nextColorTheme);
+  };
+
+  const handleTargetAudienceChange = (nextTargetAudience: string) => {
+    setCreativeFieldTouched((current) => ({ ...current, targetAudience: true }));
+    setTargetAudience(nextTargetAudience);
+  };
+
+  const handleHeadlineChange = (nextHeadline: string) => {
+    setCreativeFieldTouched((current) => ({ ...current, headline: true }));
+    setHeadline(nextHeadline);
+  };
+
+  const handleCtaChange = (nextCta: string) => {
+    setCreativeFieldTouched((current) => ({ ...current, cta: true }));
+    setCta(nextCta);
+  };
+
+  const applyAutofillSuggestion = useCallback((suggestion: AutofillSuggestion) => {
+    setEventType((current) => creativeFieldTouched.eventType ? current : suggestion.eventType);
+    setMood((current) => creativeFieldTouched.mood ? current : suggestion.mood);
+    setVisualStyle((current) => creativeFieldTouched.visualStyle ? current : suggestion.visualStyle);
+    setColorTheme((current) => creativeFieldTouched.colorTheme ? current : suggestion.colorTheme);
+    setTargetAudience((current) => creativeFieldTouched.targetAudience ? current : suggestion.targetAudience);
+    setHeadline((current) => creativeFieldTouched.headline || current.trim() ? current : suggestion.headline);
+    setCta((current) => creativeFieldTouched.cta || current.trim() ? current : suggestion.cta);
+  }, [creativeFieldTouched]);
+
+  const runAutofill = useCallback((source: 'manual' | 'debounced' = 'manual') => {
+    const brief = brandEventDescription.trim();
+    if (brief.length < 8) return;
+
+    const cacheKey = normalizeBrief(brief);
+    const cachedSuggestion = autofillCacheRef.current.get(cacheKey);
+    const suggestion = cachedSuggestion ?? buildAutofillSuggestion(brief);
+    if (!cachedSuggestion) autofillCacheRef.current.set(cacheKey, suggestion);
+
+    setLastAutofillSuggestion(suggestion);
+    if (source === 'manual') setAutofillLoading(true);
+
+    window.setTimeout(() => {
+      applyAutofillSuggestion(suggestion);
+      setAutofillLoading(false);
+    }, source === 'manual' ? 260 : 120);
+  }, [applyAutofillSuggestion, brandEventDescription]);
+
   const buildSmartPrompt = () => [
+    brandEventDescription.trim() ? `Natural-language brand/event brief: "${brandEventDescription.trim()}".` : '',
     `Create a ${type} for a ${eventType}.`,
-    `Mood: ${mood}.`,
+    activeMood ? `Mood: ${activeMood}.` : '',
     location.trim() ? `Location or venue: ${location.trim()}.` : '',
     `Target audience: ${targetAudience}.`,
-    `Visual style: ${visualStyle}.`,
+    activeVisualStyle ? `Visual style: ${activeVisualStyle}.` : '',
     headline.trim() ? `Use or improve this headline: "${headline.trim()}".` : '',
     cta.trim() ? `Use this CTA: "${cta.trim()}".` : '',
-    `Color theme: ${colorTheme}.`,
-    'Make it polished, premium, beginner-friendly, and ready for real-world promotion.',
+    activeColorTheme ? `Color theme: ${activeColorTheme}.` : '',
+    `Creative guidance mode: ${creativeGuidanceMode}. ${guidanceModeCopy[creativeGuidanceMode]}`,
+    creativeGuidanceMode === 'beginner'
+      ? 'Make it polished, premium, beginner-friendly, and ready for real-world promotion.'
+      : 'Make it polished, premium, production-ready, and visually distinctive.',
   ].filter(Boolean).join('\n');
 
   const activePrompt = prompt.trim() || buildSmartPrompt();
+  const promptCharacterCount = prompt.length;
+  const promptWordCount = prompt.trim() ? prompt.trim().split(/\s+/).length : 0;
+  const promptIsLong = promptCharacterCount > RECOMMENDED_PROMPT_LENGTH;
+  const suggestionChips = lastAutofillSuggestion
+    ? lastAutofillSuggestion.chips
+    : currentSuggestion
+      ? [activeMood, activeVisualStyle, activeColorTheme, targetAudience].filter(Boolean).slice(0, 4)
+      : ['Luxury', 'Cinematic', 'Elegant', 'Corporate'];
+
+  useEffect(() => {
+    const textarea = promptTextareaRef.current;
+    if (!textarea) return;
+
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [prompt]);
+
+  useEffect(() => {
+    if (brandEventDescription.trim().length < 18) return;
+
+    const autofillTimer = window.setTimeout(() => {
+      runAutofill('debounced');
+    }, 850);
+
+    return () => window.clearTimeout(autofillTimer);
+  }, [brandEventDescription, runAutofill]);
 
   const applyPromptExample = (example: typeof PROMPT_EXAMPLES[number]) => {
+    setBrandEventDescription(`${example.mood} ${example.eventType.toLowerCase()} for ${example.audience.toLowerCase()} at a ${example.location}`);
     setEventType(example.eventType);
     setMood(example.mood);
     setLocation(example.location);
@@ -415,6 +887,16 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
     setHeadline(example.headline);
     setCta(example.cta);
     setColorTheme(example.colorTheme);
+    setLastAutofillSuggestion({
+      eventType: example.eventType,
+      mood: example.mood,
+      visualStyle: example.visualStyle,
+      colorTheme: example.colorTheme,
+      targetAudience: example.audience,
+      headline: example.headline,
+      cta: example.cta,
+      chips: [example.mood, example.visualStyle, example.colorTheme, example.audience],
+    });
     setPrompt([
       `Create a ${type} for ${example.headline}, a ${example.eventType.toLowerCase()} at a ${example.location}.`,
       `Make it feel ${example.mood.toLowerCase()} with ${example.visualStyle.toLowerCase()} visuals for ${example.audience.toLowerCase()}.`,
@@ -656,7 +1138,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                 <p className="text-xs text-slate-400">Choose the canvas and base template.</p>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-200">Mode</label>
             <DarkDropdown
@@ -664,6 +1146,17 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               options={MODE_OPTIONS}
               onChange={setMode}
               ariaLabel="Creation Mode"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-200">Creative Guidance</label>
+            <DarkDropdown
+              value={creativeGuidanceMode}
+              options={CREATIVE_GUIDANCE_OPTIONS}
+              onChange={(value) => setCreativeGuidanceMode(value as CreativeGuidanceMode)}
+              ariaLabel="Creative Guidance Mode"
+              searchable={false}
             />
           </div>
 
@@ -702,31 +1195,75 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                 <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-violet-300/10 text-xs font-bold text-violet-100">02</span>
                 <div>
                   <h3 className="text-sm font-semibold text-white">Guided Brief</h3>
-                  <p className="text-xs text-slate-400">Fill what you know. The rest can stay as defaults.</p>
+                  <p className="text-xs text-slate-400">
+                    {creativeGuidanceMode === 'beginner' && 'Choose an event and let smart suggestions shape the direction.'}
+                    {creativeGuidanceMode === 'advanced' && 'Tune the creative system with flexible controls.'}
+                    {creativeGuidanceMode === 'creative-director' && 'Use the controls as a pro art-direction brief.'}
+                  </p>
                 </div>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
                 <button type="button" onClick={generateExamplePrompt} className="rounded-full border border-amber-200/20 bg-amber-200/10 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-200/15">Example</button>
                 <button type="button" onClick={surpriseMe} className="rounded-full border border-violet-200/20 bg-violet-200/10 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-200/15">Surprise Me</button>
+                <button
+                  type="button"
+                  onClick={() => runAutofill('manual')}
+                  disabled={brandEventDescription.trim().length < 8 || autofillLoading}
+                  className="inline-flex items-center gap-2 rounded-full border border-cyan-200/25 bg-cyan-200/12 px-3 py-1.5 text-xs font-semibold text-cyan-100 shadow-[0_10px_30px_rgba(34,211,238,0.12)] transition hover:scale-[1.02] hover:bg-cyan-200/18 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {autofillLoading && <span className="h-3 w-3 animate-spin rounded-full border border-cyan-100/30 border-t-cyan-100" />}
+                  ✨ Auto Fill
+                </button>
                 <button type="button" onClick={autoEnhancePrompt} className="rounded-full border border-cyan-200/20 bg-cyan-200/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-200/15">Auto Enhance</button>
               </div>
             </div>
+            <div className="mb-3 rounded-2xl border border-white/10 bg-white/8 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition">
+              <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <label className="text-sm font-semibold text-white" htmlFor="brand-event-description">Describe Your Brand / Event</label>
+                  <p className="mt-0.5 text-xs text-slate-300">Describe your event naturally. AI will guide the creative direction.</p>
+                </div>
+                <span className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-cyan-100/80">
+                  {autofillLoading ? 'Analyzing brief' : 'Local smart autofill'}
+                </span>
+              </div>
+              <textarea
+                id="brand-event-description"
+                value={brandEventDescription}
+                onChange={(event) => setBrandEventDescription(event.target.value)}
+                rows={2}
+                placeholder="Luxury rooftop networking event for young professionals in Johannesburg"
+                className="min-h-20 w-full resize-none rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white outline-none transition-[border-color,box-shadow,background-color,transform] duration-200 placeholder:text-slate-400 focus:border-cyan-300/50 focus:bg-white/12 focus:ring-2 focus:ring-cyan-300/20"
+              />
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {suggestionChips.map((chip) => (
+                  <span key={chip} className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-[0.7rem] font-semibold text-cyan-100 transition">
+                    {chip}
+                  </span>
+                ))}
+              </div>
+            </div>
+            {currentSuggestion && (
+              <div className="mb-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-xs text-cyan-100">
+                AI suggestion for {eventType}: {currentSuggestion.mood} mood, {currentSuggestion.visualStyle} style, {currentSuggestion.colorTheme} palette.
+              </div>
+            )}
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Event Type</label>
-                <DarkDropdown value={eventType} options={EVENT_TYPE_OPTIONS} onChange={setEventType} ariaLabel="Event Type" />
+                <DarkDropdown value={eventType} options={EVENT_TYPE_OPTIONS} onChange={handleEventTypeChange} ariaLabel="Event Type" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Mood</label>
-                <DarkDropdown value={mood} options={MOOD_OPTIONS} onChange={setMood} ariaLabel="Mood" />
+                <DarkDropdown value={mood} options={MOOD_OPTIONS} onChange={handleMoodChange} ariaLabel="Mood" placeholder="AI will suggest a mood" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Visual Style</label>
-                <DarkDropdown value={visualStyle} options={VISUAL_STYLE_OPTIONS} onChange={setVisualStyle} ariaLabel="Visual Style" />
+                <DarkDropdown value={visualStyle} options={VISUAL_STYLE_OPTIONS} onChange={handleVisualStyleChange} ariaLabel="Visual Style" placeholder="AI will suggest a style" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Color Theme</label>
-                <DarkDropdown value={colorTheme} options={COLOR_THEME_OPTIONS} onChange={setColorTheme} ariaLabel="Color Theme" />
+                <DarkDropdown value={colorTheme} options={COLOR_THEME_OPTIONS} onChange={handleColorThemeChange} ariaLabel="Color Theme" placeholder="AI will suggest colors" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Location</label>
@@ -734,15 +1271,15 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Target Audience</label>
-                <DarkDropdown value={targetAudience} options={AUDIENCE_OPTIONS} onChange={setTargetAudience} ariaLabel="Target Audience" />
+                <DarkDropdown value={targetAudience} options={AUDIENCE_OPTIONS} onChange={handleTargetAudienceChange} ariaLabel="Target Audience" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Headline</label>
-                <input value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder="Optional headline" className="w-full rounded-2xl border border-white/15 bg-white/10 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20" />
+                <input value={headline} onChange={(e) => handleHeadlineChange(e.target.value)} placeholder="Optional headline" className="w-full rounded-2xl border border-white/15 bg-white/10 px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">CTA</label>
-                <input value={cta} onChange={(e) => setCta(e.target.value)} placeholder="Reserve Now" className="w-full rounded-2xl border border-white/15 bg-white/10 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20" />
+                <input value={cta} onChange={(e) => handleCtaChange(e.target.value)} placeholder="Reserve Now" className="w-full rounded-2xl border border-white/15 bg-white/10 px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20" />
               </div>
             </div>
 
@@ -766,22 +1303,40 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                     className="absolute left-0 top-7 z-40 w-[min(22rem,calc(100vw-3rem))] rounded-2xl border border-white/15 bg-slate-950/95 p-4 text-sm text-slate-200 shadow-[0_22px_60px_rgba(15,23,42,0.45)]"
                   >
                     <p className="font-semibold text-white">Write what the design should communicate, who it is for, and the mood.</p>
-                    <p className="mt-3 text-slate-300">Natural language: &quot;Create a bold poster for a Saturday jazz night with warm lighting, premium feel, and a clear book now CTA.&quot;</p>
-                    <p className="mt-2 text-slate-300">Keywords: &quot;youth soccer registration, energetic, blue and yellow, smiling players, early bird offer.&quot;</p>
+                    <p className="mt-3 text-slate-300">Concise prompts usually perform better than exhaustive instructions. Focus on mood, composition, typography, audience, colors, and CTA.</p>
+                    <p className="mt-2 text-slate-300">Example: &quot;Create a bold poster for a Saturday jazz night with warm lighting, elegant serif typography, premium navy and gold colors, and a clear reserve now CTA.&quot;</p>
                   </div>
                 )}
               </div>
-              <span className={`text-xs ${prompt.length > MAX_PROMPT_LENGTH * 0.9 ? 'text-amber-200' : 'text-slate-400'}`}>
-                {prompt.length}/{MAX_PROMPT_LENGTH}
+              <span className={`text-xs ${promptIsLong ? 'text-amber-200' : 'text-slate-400'}`}>
+                {promptCharacterCount} / Recommended: {RECOMMENDED_PROMPT_LENGTH}
               </span>
             </div>
             <textarea
+              ref={promptTextareaRef}
               value={prompt}
-              maxLength={MAX_PROMPT_LENGTH}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={buildSmartPrompt()}
-              className="h-28 w-full resize-none rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20"
+              rows={4}
+              className="min-h-28 w-full resize-none overflow-hidden rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition-[height,border-color,box-shadow,background-color] duration-200 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20"
             />
+            <div className="mt-2 flex flex-col gap-2 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                {promptWordCount} words. Best results come from clear creative direction, not every possible detail.
+              </p>
+              {promptIsLong && (
+                <p className="font-semibold text-amber-200">
+                  Very long prompt. Consider trimming repeated notes before generating.
+                </p>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] font-semibold text-cyan-100">
+              {['Mood', 'Composition', 'Typography', 'Audience', 'Colors', 'CTA'].map((item) => (
+                <span key={item} className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1">
+                  {item}
+                </span>
+              ))}
+            </div>
           </div>
 
           <button

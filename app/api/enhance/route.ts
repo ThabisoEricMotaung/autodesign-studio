@@ -11,7 +11,7 @@ type TextVariation = {
 const actions = new Set<EnhanceAction>(['improve-text', 'headline', 'cta', 'background', 'variations']);
 const MAX_REQUEST_BYTES = 40 * 1024;
 const MAX_TEXT_LENGTH = 600;
-const MAX_PROMPT_LENGTH = 1200;
+const MAX_PROMPT_LENGTH = 8000;
 const IMAGE_MODEL = 'gpt-image-1';
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 

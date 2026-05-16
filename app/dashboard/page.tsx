@@ -114,20 +114,20 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-white/10 bg-slate-950/70 shadow-[0_10px_40px_rgba(0,0,0,0.3)] backdrop-blur-3xl">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-4 py-4 pr-16 sm:px-5 sm:pr-20 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:pr-44">
+          <div className="min-w-0">
             <p className="text-sm uppercase tracking-[0.25em] text-cyan-300/80">AutoDesign Studio</p>
             <h1 className="mt-1 text-2xl font-semibold text-white sm:text-3xl">
               Premium AI Creative Workspace
             </h1>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <span className="rounded-2xl border border-white/10 bg-white/10 px-4 py-2 text-sm text-slate-200">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end lg:flex-nowrap">
+            <span className="min-w-0 max-w-full truncate rounded-2xl border border-white/10 bg-white/10 px-4 py-2 text-sm text-slate-200">
               Signed in as {userEmail}
             </span>
             <button
               onClick={handleSignOut}
-              className="rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_20px_50px_rgba(56,189,248,0.2)] transition hover:scale-[1.01]"
+              className="min-h-11 shrink-0 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_20px_50px_rgba(56,189,248,0.2)] transition hover:scale-[1.01]"
             >
               Sign Out
             </button>

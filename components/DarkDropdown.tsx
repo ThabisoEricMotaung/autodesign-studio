@@ -14,6 +14,8 @@ export default function DarkDropdown({
   onFocus,
   onBlur,
   ariaLabel,
+  placeholder = 'Select an option',
+  searchable = true,
 }: {
   value: string;
   options: DropdownOption[];
@@ -21,21 +23,28 @@ export default function DarkDropdown({
   onFocus?: () => void;
   onBlur?: () => void;
   ariaLabel: string;
+  placeholder?: string;
+  searchable?: boolean;
 }) {
   const dropdownId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
   const [activeIndex, setActiveIndex] = useState(selectedIndex);
   const selectedOption = useMemo(
-    () => options.find((option) => option.value === value) ?? options[0],
+    () => options.find((option) => option.value === value),
     [options, value],
   );
-
-  useEffect(() => {
-    setActiveIndex(selectedIndex);
-  }, [selectedIndex]);
+  const filteredOptions = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return options;
+    return options.filter((option) => (
+      option.label.toLowerCase().includes(query) || option.value.toLowerCase().includes(query)
+    ));
+  }, [options, search]);
 
   useEffect(() => {
     if (!open) return;
@@ -50,11 +59,20 @@ export default function DarkDropdown({
     return () => window.removeEventListener('pointerdown', closeOnOutsideClick);
   }, [open]);
 
-  const selectOption = (index: number) => {
-    const option = options[index];
+  useEffect(() => {
+    if (!open || !searchable) return;
+    window.requestAnimationFrame(() => searchRef.current?.focus());
+  }, [open, searchable]);
+
+  const closeMenu = () => {
+    setOpen(false);
+    setSearch('');
+  };
+
+  const selectOption = (option: DropdownOption | undefined) => {
     if (!option) return;
     onChange(option.value);
-    setOpen(false);
+    closeMenu();
     buttonRef.current?.focus();
   };
 
@@ -62,21 +80,21 @@ export default function DarkDropdown({
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setOpen(true);
-      setActiveIndex((current) => (current + 1) % options.length);
+      setActiveIndex((current) => ((open ? current : selectedIndex) + 1) % Math.max(filteredOptions.length, 1));
       return;
     }
 
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       setOpen(true);
-      setActiveIndex((current) => (current - 1 + options.length) % options.length);
+      setActiveIndex((current) => ((open ? current : selectedIndex) - 1 + Math.max(filteredOptions.length, 1)) % Math.max(filteredOptions.length, 1));
       return;
     }
 
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (open) {
-        selectOption(activeIndex);
+        selectOption(filteredOptions[activeIndex]);
       } else {
         setOpen(true);
       }
@@ -84,13 +102,38 @@ export default function DarkDropdown({
     }
 
     if (event.key === 'Escape') {
-      setOpen(false);
+      closeMenu();
+    }
+  };
+
+  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActiveIndex((current) => (current + 1) % Math.max(filteredOptions.length, 1));
+      return;
+    }
+
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveIndex((current) => (current - 1 + Math.max(filteredOptions.length, 1)) % Math.max(filteredOptions.length, 1));
+      return;
+    }
+
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      selectOption(filteredOptions[activeIndex]);
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      closeMenu();
+      buttonRef.current?.focus();
     }
   };
 
   const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-    setOpen(false);
+    closeMenu();
     onBlur?.();
   };
 
@@ -103,11 +146,14 @@ export default function DarkDropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={dropdownId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          setActiveIndex(selectedIndex);
+          setOpen((current) => !current);
+        }}
         onKeyDown={handleKeyDown}
-        className="flex w-full items-center justify-between gap-3 rounded-3xl border border-white/15 bg-slate-950/75 px-4 py-3 text-left text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] outline-none transition hover:bg-slate-900/80 focus:border-cyan-300/60 focus:bg-slate-950/90 focus:ring-2 focus:ring-cyan-300/25"
+        className="adaptive-control adaptive-focus flex w-full items-center justify-between gap-3 rounded-3xl border px-4 py-3 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] outline-none transition"
       >
-        <span className="truncate">{selectedOption?.label}</span>
+        <span className={`truncate ${selectedOption ? '' : 'text-muted'}`}>{selectedOption?.label ?? placeholder}</span>
         <span className={`text-xs text-cyan-200 transition ${open ? 'rotate-180' : ''}`} aria-hidden="true">v</span>
       </button>
 
@@ -116,9 +162,28 @@ export default function DarkDropdown({
           id={dropdownId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-3xl border border-white/15 bg-slate-950/95 p-1.5 text-slate-100 shadow-[0_24px_70px_rgba(15,23,42,0.55)] backdrop-blur-3xl"
+          className="adaptive-surface absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-3xl border p-1.5 shadow-[0_24px_70px_rgba(15,23,42,0.55)] backdrop-blur-3xl"
         >
-          {options.map((option, index) => {
+          {searchable && (
+            <div className="p-1.5">
+              <input
+                ref={searchRef}
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setActiveIndex(0);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                placeholder={`Search ${ariaLabel.toLowerCase()}...`}
+                className="adaptive-control adaptive-focus w-full rounded-2xl border px-3 py-2 text-sm outline-none"
+              />
+            </div>
+          )}
+          <div className="max-h-64 overflow-y-auto p-1">
+          {filteredOptions.length === 0 && (
+            <p className="px-3 py-2.5 text-sm text-muted">No matches found.</p>
+          )}
+          {filteredOptions.map((option, index) => {
             const selected = option.value === value;
             const active = index === activeIndex;
             return (
@@ -129,17 +194,18 @@ export default function DarkDropdown({
                 aria-selected={selected}
                 onMouseEnter={() => setActiveIndex(index)}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectOption(index)}
+                onClick={() => selectOption(option)}
                 className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition ${
                   selected || active
-                    ? 'bg-gradient-to-r from-cyan-400/25 to-violet-500/25 text-white ring-1 ring-cyan-300/25'
-                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                    ? 'theme-menu-active text-primary ring-1 ring-cyan-300/25'
+                    : 'text-secondary hover:bg-white/10 hover:text-primary'
                 }`}
               >
                 {option.label}
               </button>
             );
           })}
+          </div>
         </div>
       )}
     </div>
