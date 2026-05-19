@@ -38,6 +38,10 @@ const MAX_REQUEST_BYTES = 96 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const IMAGE_MODEL = 'gpt-image-1';
+const IMAGE_OUTPUT_FORMAT = 'jpeg' as const;
+const IMAGE_OUTPUT_MIME_TYPE = 'image/jpeg';
+const IMAGE_OUTPUT_COMPRESSION = 72;
+const IMAGE_QUALITY = 'medium' as const;
 const TEXT_GENERATION_TIMEOUT_MS = 30000;
 const IMAGE_GENERATION_TIMEOUT_MS = 60000;
 const GENERATION_ATTEMPTS = 2;
@@ -225,74 +229,80 @@ const generateImageUrlOnce = async (openai: OpenAI, imagePrompt: string) => {
     key: getOpenAIKeyDiagnostics(),
   }));
 
-  const imageResponse = await withTimeout(
-    openai.images.generate({
-      model: IMAGE_MODEL,
-      prompt: imagePrompt,
-      n: 1,
-      size: "1024x1024",
-      output_format: "png",
-    }),
-    IMAGE_GENERATION_TIMEOUT_MS,
-    'OpenAI image generation',
-  );
+  try {
+    const imageResponse = await withTimeout(
+      openai.images.generate({
+        model: IMAGE_MODEL,
+        prompt: imagePrompt,
+        n: 1,
+        size: '1024x1024',
+        quality: IMAGE_QUALITY,
+        output_format: IMAGE_OUTPUT_FORMAT,
+        output_compression: IMAGE_OUTPUT_COMPRESSION,
+      }),
+      IMAGE_GENERATION_TIMEOUT_MS,
+      'OpenAI image generation',
+    );
 
-  console.log('Actual OpenAI image response', imageResponse);
-  const firstImage = imageResponse.data?.[0];
-  console.log('OpenAI image response full shape', JSON.stringify({
-    topLevelKeys: Object.keys(imageResponse as object),
-    dataLength: imageResponse.data?.length ?? 0,
-    dataIsArray: Array.isArray(imageResponse.data),
-    data: imageResponse.data?.map((item) => ({
-      keys: Object.keys(item as object),
-      url: item.url || null,
-      b64_json: item.b64_json ? {
-        exists: true,
-        length: item.b64_json.length,
+    const firstImage = imageResponse.data?.[0];
+    console.log('OpenAI image response full shape', JSON.stringify({
+      topLevelKeys: Object.keys(imageResponse as object),
+      dataLength: imageResponse.data?.length ?? 0,
+      dataIsArray: Array.isArray(imageResponse.data),
+      data: imageResponse.data?.map((item) => ({
+        keys: Object.keys(item as object),
+        url: item.url || null,
+        b64_json: item.b64_json ? {
+          exists: true,
+          length: item.b64_json.length,
+        } : null,
+        revised_prompt: item.revised_prompt || null,
+      })),
+      firstImage: firstImage ? {
+        keys: Object.keys(firstImage as object),
+        url: firstImage.url || null,
+        b64_json: firstImage.b64_json ? {
+          exists: true,
+          length: firstImage.b64_json.length,
+        } : null,
+        revised_prompt: firstImage.revised_prompt || null,
       } : null,
-      revised_prompt: item.revised_prompt || null,
-    })),
-    firstImage: firstImage ? {
-      keys: Object.keys(firstImage as object),
-      url: firstImage.url || null,
-      b64_json: firstImage.b64_json ? {
+      firstImageUrl: firstImage?.url || null,
+      firstImageB64Json: firstImage?.b64_json ? {
         exists: true,
         length: firstImage.b64_json.length,
       } : null,
-      revised_prompt: firstImage.revised_prompt || null,
-    } : null,
-    firstImageUrl: firstImage?.url || null,
-    firstImageB64Json: firstImage?.b64_json ? {
-      exists: true,
-      length: firstImage.b64_json.length,
-    } : null,
-    firstImageKeys: firstImage ? Object.keys(firstImage as object) : [],
-    returnedAsB64Json: Boolean(firstImage?.b64_json),
-    returnedAsUrl: Boolean(firstImage?.url),
-    b64JsonLength: firstImage?.b64_json?.length ?? 0,
-    urlPreview: firstImage?.url ? firstImage.url.slice(0, 120) : '',
-  }));
+      firstImageKeys: firstImage ? Object.keys(firstImage as object) : [],
+      returnedAsB64Json: Boolean(firstImage?.b64_json),
+      returnedAsUrl: Boolean(firstImage?.url),
+      b64JsonLength: firstImage?.b64_json?.length ?? 0,
+      urlPreview: firstImage?.url ? firstImage.url.slice(0, 120) : '',
+    }));
 
-  if (firstImage) {
-    const imageData = firstImage;
-    const finalImageSrc = imageData.b64_json ? `data:image/png;base64,${imageData.b64_json}` : imageData.url || undefined;
+    const finalImageSrc = firstImage?.url
+      || (firstImage?.b64_json ? `data:${IMAGE_OUTPUT_MIME_TYPE};base64,${firstImage.b64_json}` : undefined);
+
     console.log('OpenAI final image source resolved', {
-      usedUrl: Boolean(!imageData.b64_json && imageData.url),
-      usedB64Json: Boolean(imageData.b64_json),
+      usedUrl: Boolean(firstImage?.url),
+      usedB64Json: Boolean(!firstImage?.url && firstImage?.b64_json),
       resolved: Boolean(finalImageSrc),
       finalImageSrcType: typeof finalImageSrc,
       finalImageSrcFirst100: finalImageSrc ? finalImageSrc.slice(0, 100) : '',
       finalImageSrcLength: finalImageSrc?.length ?? 0,
-      startsWithPngDataUrl: Boolean(finalImageSrc?.startsWith('data:image/png;base64,')),
+      startsWithDataUrl: Boolean(finalImageSrc?.startsWith(`data:${IMAGE_OUTPUT_MIME_TYPE};base64,`)),
       hasLineBreaks: Boolean(finalImageSrc && /[\r\n]/.test(finalImageSrc)),
     });
-    if (finalImageSrc) {
-      return finalImageSrc;
-    }
-  }
 
-  console.error('No image data returned from OpenAI image generation');
-  return undefined;
+    if (finalImageSrc) return finalImageSrc;
+
+    throw new Error('OpenAI image generation returned no URL or base64 image data.');
+  } catch (error) {
+    console.error('Image generation failed', {
+      message: getErrorMessage(error),
+      details: getOpenAIErrorDetails(error),
+    });
+    throw error;
+  }
 };
 
 const generateImageUrl = async (openai: OpenAI, imagePrompt: string) => retryOperation(
@@ -305,6 +315,7 @@ const generateImageUrl = async (openai: OpenAI, imagePrompt: string) => retryOpe
     return imageUrl;
   },
 );
+
 
 const generateParsedText = async ({
   openai,
