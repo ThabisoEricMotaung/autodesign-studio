@@ -443,6 +443,164 @@ const pickSemanticMatch = (normalizedBrief: string, hintsByValue: Record<string,
   return bestValue;
 };
 
+const CREATIVE_TIPS = [
+  'Premium layouts favor bold headlines, minimal copy, and a single strong visual anchor.',
+  'Luxury themes work best when spacing is generous and typography feels refined.',
+  'Cinematic compositions benefit from dramatic lighting, clean structure, and subtle mood.',
+  'Modern designs perform with restrained palettes, crisp typography, and confident contrast.',
+  'Effective creative direction connects mood, audience, and CTA in one memorable line.',
+];
+
+const LOADING_STAGES = [
+  'Analyzing your brief',
+  'Refining creative direction',
+  'Rendering premium imagery',
+];
+
+type EnhancementBrandTone = 'luxury' | 'modern' | 'cinematic' | 'premium';
+
+const ENHANCEMENT_ACTIONS: Array<{
+  key: EnhancementBrandTone;
+  label: string;
+  mood: string;
+  visualStyle: string;
+  colorTheme: string;
+  cta: string;
+  headlineHint: string;
+}> = [
+  {
+    key: 'luxury',
+    label: 'Make More Luxury',
+    mood: 'Luxury',
+    visualStyle: 'Luxury Branding',
+    colorTheme: 'Black + Gold',
+    cta: 'Reserve Now',
+    headlineHint: 'Exclusive Experience',
+  },
+  {
+    key: 'modern',
+    label: 'Make More Modern',
+    mood: 'Futuristic',
+    visualStyle: 'Apple Style',
+    colorTheme: 'Tech Blue',
+    cta: 'Discover More',
+    headlineHint: 'Innovative Launch',
+  },
+  {
+    key: 'cinematic',
+    label: 'Make More Cinematic',
+    mood: 'Cinematic Noir',
+    visualStyle: 'Cinematic',
+    colorTheme: 'Deep Burgundy',
+    cta: 'Join Us',
+    headlineHint: 'A Dramatic Evening',
+  },
+  {
+    key: 'premium',
+    label: 'Make More Premium',
+    mood: 'Sophisticated',
+    visualStyle: 'Luxury Branding',
+    colorTheme: 'Navy + Gold',
+    cta: 'Book Now',
+    headlineHint: 'Signature Experience',
+  },
+];
+
+const buildHeadlineVariants = (brief: string, eventType: string, mood: string) => {
+  const normalizedBrief = normalizeBrief(brief);
+  const base = buildHeadlineSuggestion(brief, eventType, mood);
+  const eventName = eventType.replace(/\s*\/\s*/g, ' ');
+  return [
+    base,
+    `${mood} ${toTitleCase(eventName)}`,
+    `A ${mood.toLowerCase()} ${toTitleCase(eventName)} Experience`,
+  ].filter(Boolean);
+};
+
+const buildCtaVariants = (eventType: string, currentCta: string) => {
+  const base = currentCta.trim() || CTA_BY_EVENT[eventType] || 'Reserve Now';
+  return [
+    base,
+    'Book Your Spot',
+    'Learn More',
+    'Join Us',
+  ].filter(Boolean);
+};
+
+const buildCompositionIdeas = (type: string, mood: string) => {
+  const baseIdeas = {
+    flyer: [
+      'Center a premium hero image with clean supporting copy.',
+      'Use generous white space and a strong headline hierarchy.',
+      'Balance text and imagery for a luxurious visual rhythm.',
+    ],
+    poster: [
+      'Keep the headline bold and let the imagery breathe.',
+      'Deploy contrast for a dramatic, high-impact look.',
+      'Use minimal text with a strong focal point.',
+    ],
+    social: [
+      'Create a striking square layout with a bold CTA.',
+      'Use layered texture and subtle gradients for depth.',
+      'Keep messaging short, direct, and scroll-stopping.',
+    ],
+  } as Record<string, string[]>;
+
+  const ideas = baseIdeas[type] ?? baseIdeas.flyer;
+  if (!mood) return ideas;
+  return ideas.map((idea) => `${mood} tone: ${idea}`);
+};
+
+const CONTENT_LIMITS = {
+  headline: { maxChars: 150, recommendedChars: 80, maxWords: 5, recommendedWords: 3, label: 'Headline' },
+  cta: { maxChars: 60, recommendedChars: 35, maxWords: 3, recommendedWords: 2, label: 'CTA' },
+};
+
+const buildPromptCoachingMessages = ({
+  brief,
+  headline,
+  cta,
+  promptText,
+  visualStyle,
+  mood,
+}: {
+  brief: string;
+  headline: string;
+  cta: string;
+  promptText: string;
+  visualStyle: string;
+  mood: string;
+}) => {
+  const messages: string[] = [];
+  const trimmedHeadline = headline.trim();
+  const trimmedCta = cta.trim();
+  const trimmedPrompt = promptText.trim();
+
+  if (!trimmedPrompt && !brief.trim()) {
+    messages.push('Start with a simple idea and the AI will craft a premium brief for you.');
+  }
+
+  if (trimmedHeadline.length > CONTENT_LIMITS.headline.recommendedChars) {
+    messages.push('Your headline may be too long for a premium layout. Shorter is stronger.');
+  } else if (trimmedHeadline.split(/\s+/).length > CONTENT_LIMITS.headline.recommendedWords) {
+    messages.push('Shorter headlines perform better in premium creative direction.');
+  }
+
+  if (trimmedCta.split(/\s+/).length > CONTENT_LIMITS.cta.recommendedWords) {
+    messages.push('Shorter CTAs perform better on premium layouts.');
+  }
+
+  if (trimmedPrompt && trimmedPrompt.split(/\s+/).length > 80) {
+    messages.push('A more concise prompt often results in a cleaner, more focused design.');
+  }
+
+  if (['Luxury Branding', 'Cinematic', 'Apple Style'].includes(visualStyle) || mood === 'Luxury') {
+    messages.push('Luxury and cinematic themes work best with minimal wording and spacious hierarchy.');
+  }
+
+  return messages.slice(0, 3);
+};
+
 const toTitleCase = (value: string) => value.replace(/\w\S*/g, (word) => `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`);
 
 const buildHeadlineSuggestion = (brief: string, eventType: string, mood: string) => {
@@ -747,6 +905,9 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   const [headline, setHeadline] = useState('');
   const [cta, setCta] = useState('');
   const [colorTheme, setColorTheme] = useState(SMART_EVENT_SUGGESTIONS[EVENT_TYPE_OPTIONS[0].value]?.colorTheme ?? '');
+  const [loadingStageIndex, setLoadingStageIndex] = useState(0);
+  const [creativeTipIndex, setCreativeTipIndex] = useState(0);
+  const [showAdvancedSuggestions, setShowAdvancedSuggestions] = useState(false);
   const [creativeFieldTouched, setCreativeFieldTouched] = useState<CreativeFieldTouched>({
     eventType: false,
     mood: false,
@@ -858,21 +1019,64 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
     }, source === 'manual' ? 260 : 120);
   }, [applyAutofillSuggestion, brandEventDescription]);
 
-  const buildSmartPrompt = () => [
-    brandEventDescription.trim() ? `Natural-language brand/event brief: "${brandEventDescription.trim()}".` : '',
-    `Create a ${type} for a ${eventType}.`,
-    activeMood ? `Mood: ${activeMood}.` : '',
-    location.trim() ? `Location or venue: ${location.trim()}.` : '',
-    `Target audience: ${targetAudience}.`,
-    activeVisualStyle ? `Visual style: ${activeVisualStyle}.` : '',
-    headline.trim() ? `Use or improve this headline: "${headline.trim()}".` : '',
-    cta.trim() ? `Use this CTA: "${cta.trim()}".` : '',
-    activeColorTheme ? `Color theme: ${activeColorTheme}.` : '',
-    `Creative guidance mode: ${creativeGuidanceMode}. ${guidanceModeCopy[creativeGuidanceMode]}`,
-    creativeGuidanceMode === 'beginner'
-      ? 'Make it polished, premium, beginner-friendly, and ready for real-world promotion.'
-      : 'Make it polished, premium, production-ready, and visually distinctive.',
-  ].filter(Boolean).join('\n');
+  const buildSmartPromptWithOverrides = (overrides: Partial<{
+    mood: string;
+    visualStyle: string;
+    colorTheme: string;
+    headline: string;
+    cta: string;
+  }> = {}) => {
+    const nextMood = overrides.mood ?? activeMood;
+    const nextVisualStyle = overrides.visualStyle ?? activeVisualStyle;
+    const nextColorTheme = overrides.colorTheme ?? activeColorTheme;
+    const nextHeadline = overrides.headline ?? headline;
+    const nextCta = overrides.cta ?? cta;
+
+    return [
+      brandEventDescription.trim() ? `Natural-language brand/event brief: "${brandEventDescription.trim()}".` : '',
+      `Create a ${type} for a ${eventType}.`,
+      nextMood ? `Mood: ${nextMood}.` : '',
+      location.trim() ? `Location or venue: ${location.trim()}.` : '',
+      `Target audience: ${targetAudience}.`,
+      nextVisualStyle ? `Visual style: ${nextVisualStyle}.` : '',
+      nextHeadline.trim() ? `Use or improve this headline: "${nextHeadline.trim()}".` : '',
+      nextCta.trim() ? `Use this CTA: "${nextCta.trim()}".` : '',
+      nextColorTheme ? `Color theme: ${nextColorTheme}.` : '',
+      `Creative guidance mode: ${creativeGuidanceMode}. ${guidanceModeCopy[creativeGuidanceMode]}`,
+      creativeGuidanceMode === 'beginner'
+        ? 'Make it polished, premium, beginner-friendly, and ready for real-world promotion.'
+        : 'Make it polished, premium, production-ready, and visually distinctive.',
+    ].filter(Boolean).join('\n');
+  };
+
+  const applyEnhancementAction = (actionKey: EnhancementBrandTone) => {
+    const action = ENHANCEMENT_ACTIONS.find((item) => item.key === actionKey);
+    if (!action) return;
+
+    setMood(action.mood);
+    setVisualStyle(action.visualStyle);
+    setColorTheme(action.colorTheme);
+    setCta((current) => (current.trim() ? current : action.cta));
+    setHeadline((current) => (current.trim() ? current : action.headlineHint));
+    setPrompt(buildSmartPromptWithOverrides({
+      mood: action.mood,
+      visualStyle: action.visualStyle,
+      colorTheme: action.colorTheme,
+      headline: headline.trim() || action.headlineHint,
+      cta: cta.trim() || action.cta,
+    }));
+  };
+
+  const promptCoachingMessages = buildPromptCoachingMessages({
+    brief: brandEventDescription,
+    headline,
+    cta,
+    promptText: prompt,
+    visualStyle: activeVisualStyle,
+    mood: activeMood,
+  });
+
+  const buildSmartPrompt = () => buildSmartPromptWithOverrides();
 
   const activePrompt = prompt.trim() || buildSmartPrompt();
   const promptCharacterCount = prompt.length;
@@ -883,6 +1087,13 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
     : currentSuggestion
       ? [activeMood, activeVisualStyle, activeColorTheme, targetAudience].filter(Boolean).slice(0, 4)
       : ['Luxury', 'Cinematic', 'Elegant', 'Corporate'];
+  const loadingStage = LOADING_STAGES[loadingStageIndex] ?? LOADING_STAGES[0];
+  const creativeTip = CREATIVE_TIPS[creativeTipIndex] ?? CREATIVE_TIPS[0];
+  const headlineSuggestions = buildHeadlineVariants(brandEventDescription || activePrompt, eventType, activeMood);
+  const ctaSuggestions = buildCtaVariants(eventType, cta);
+  const compositionIdeas = buildCompositionIdeas(type, activeMood);
+  const styleSuggestion = activeVisualStyle || 'Try a premium editorial direction with strong contrast.';
+  const paletteSuggestion = activeColorTheme || 'Try a rich palette with a sophisticated accent color.';
 
   useEffect(() => {
     const textarea = promptTextareaRef.current;
@@ -891,6 +1102,21 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
     textarea.style.height = 'auto';
     textarea.style.height = `${textarea.scrollHeight}px`;
   }, [prompt]);
+
+  useEffect(() => {
+    if (!loading) {
+      setLoadingStageIndex(0);
+      setCreativeTipIndex(0);
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      setLoadingStageIndex((current) => (current + 1) % LOADING_STAGES.length);
+      setCreativeTipIndex((current) => (current + 1) % CREATIVE_TIPS.length);
+    }, 3200);
+
+    return () => window.clearInterval(interval);
+  }, [loading]);
 
   useEffect(() => {
     if (brandEventDescription.trim().length < 18) return;
@@ -942,6 +1168,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
 
   const handleGenerate = async () => {
     if (!activePrompt.trim()) return;
+    if (!prompt.trim()) setPrompt(activePrompt);
 
     activeGenerationControllerRef.current?.abort(new DOMException('A new generation attempt started.', 'AbortError'));
     const generationId = activeGenerationIdRef.current + 1;
@@ -1274,19 +1501,169 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                 placeholder="Luxury rooftop networking event for young professionals in Johannesburg"
                 className="min-h-20 w-full resize-none rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white outline-none transition-[border-color,box-shadow,background-color,transform] duration-200 placeholder:text-slate-400 focus:border-cyan-300/50 focus:bg-white/12 focus:ring-2 focus:ring-cyan-300/20"
               />
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {suggestionChips.map((chip) => (
-                  <span key={chip} className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-[0.7rem] font-semibold text-cyan-100 transition">
-                    {chip}
-                  </span>
-                ))}
+              <div className="mt-3">
+                <div
+                  className="flex gap-1.5 overflow-x-auto py-1 no-scrollbar"
+                  style={{
+                    WebkitOverflowScrolling: 'touch',
+                    WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
+                    maskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
+                  }}
+                >
+                  {suggestionChips.map((chip) => (
+                    <span key={chip} className="ai-suggestion-pill whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-[0.68rem] font-semibold">
+                      {chip}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
             {currentSuggestion && (
-              <div className="mb-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-xs text-cyan-100">
-                AI suggestion for {eventType}: {currentSuggestion.mood} mood, {currentSuggestion.visualStyle} style, {currentSuggestion.colorTheme} palette.
+              <div className="ai-assistant-insight mb-3 flex items-start gap-2.5 rounded-2xl px-4 py-2.5">
+                <span className="mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.65)]" />
+                <p className="text-xs leading-5 text-secondary">
+                  <span className="font-semibold text-helper">{eventType}</span>
+                  {' '}— {currentSuggestion.mood} · {currentSuggestion.visualStyle} · {currentSuggestion.colorTheme}
+                </p>
               </div>
             )}
+            <div className="ai-assistant-shell relative mb-5 overflow-hidden rounded-[1.9rem] transition duration-300">
+              <div className="ai-assistant-panel relative p-5 lg:p-6">
+
+                <div className="mb-6 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="ai-assistant-kicker inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-[0.22em]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.85)]" />
+                      Creative Intelligence
+                    </div>
+                    <p className="text-2xl font-semibold tracking-tight text-primary">AI Assistant</p>
+                    <p className="max-w-2xl text-sm leading-relaxed text-secondary">Refine headline, CTA, and visual direction with intelligent creative guidance.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedSuggestions((current) => !current)}
+                    className="ai-assistant-ghost-button inline-flex shrink-0 items-center self-start gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/25"
+                  >
+                    {showAdvancedSuggestions ? 'Hide advanced' : 'Advanced'}
+                  </button>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="ai-assistant-card min-w-0 rounded-2xl">
+                    <div className="flex items-center justify-between px-4 pb-0 pt-3.5">
+                      <p className="ai-assistant-label text-[0.68rem] font-semibold uppercase tracking-[0.22em]">Headline</p>
+                      <span className="text-[0.63rem] text-muted">tap to apply</span>
+                    </div>
+                    <div className="p-3">
+                      <div
+                        className="flex gap-2 overflow-x-auto py-1 no-scrollbar"
+                        style={{
+                          WebkitOverflowScrolling: 'touch',
+                          WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
+                          maskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
+                        }}
+                      >
+                        {headlineSuggestions.slice(0, 2).map((suggestion) => (
+                          <button
+                            key={suggestion}
+                            type="button"
+                            onClick={() => setHeadline(suggestion)}
+                            className="ai-assistant-chip whitespace-nowrap shrink-0 rounded-full px-3.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/25"
+                          >
+                            {suggestion}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="ai-assistant-card min-w-0 rounded-2xl">
+                    <div className="flex items-center justify-between px-4 pb-0 pt-3.5">
+                      <p className="ai-assistant-label text-[0.68rem] font-semibold uppercase tracking-[0.22em]">CTA</p>
+                      <span className="text-[0.63rem] text-muted">tap to apply</span>
+                    </div>
+                    <div className="p-3">
+                      <div
+                        className="flex gap-2 overflow-x-auto py-1 no-scrollbar"
+                        style={{
+                          WebkitOverflowScrolling: 'touch',
+                          WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
+                          maskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
+                        }}
+                      >
+                        {ctaSuggestions.slice(0, 3).map((item) => (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => setCta(item)}
+                            className="ai-assistant-chip whitespace-nowrap shrink-0 rounded-full px-3.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/25"
+                          >
+                            {item}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {showAdvancedSuggestions && (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div className="ai-assistant-card min-w-0 rounded-2xl">
+                      <div className="px-4 pt-3.5 pb-0">
+                        <p className="ai-assistant-label text-[0.68rem] font-semibold uppercase tracking-[0.22em]">Style & palette</p>
+                      </div>
+                      <div className="p-3">
+                        <div
+                          className="flex gap-2 overflow-x-auto py-1 no-scrollbar"
+                          style={{
+                            WebkitOverflowScrolling: 'touch',
+                            WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
+                            maskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
+                          }}
+                        >
+                          <span className="ai-assistant-chip whitespace-nowrap shrink-0 rounded-full px-3.5 py-2 text-sm">{styleSuggestion}</span>
+                          <span className="ai-assistant-chip whitespace-nowrap shrink-0 rounded-full px-3.5 py-2 text-sm">Palette: {paletteSuggestion}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="ai-assistant-card min-w-0 rounded-2xl">
+                      <div className="px-4 pt-3.5 pb-0">
+                        <p className="ai-assistant-label text-[0.68rem] font-semibold uppercase tracking-[0.22em]">Composition</p>
+                      </div>
+                      <div className="p-3 grid gap-2">
+                        {compositionIdeas.slice(0, 2).map((idea) => (
+                          <p key={idea} className="rounded-xl bg-white/[0.055] px-3.5 py-2.5 text-sm leading-5 text-secondary ring-1 ring-white/[0.08]">{idea}</p>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-5 h-px bg-gradient-to-r from-transparent via-white/[0.1] to-transparent" />
+
+                <div className="mt-4">
+                  <div
+                    className="flex gap-2 overflow-x-auto py-1 no-scrollbar"
+                    style={{
+                      WebkitOverflowScrolling: 'touch',
+                      WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 3rem), transparent 100%)',
+                      maskImage: 'linear-gradient(to right, black calc(100% - 3rem), transparent 100%)',
+                    }}
+                  >
+                    {ENHANCEMENT_ACTIONS.map((action) => (
+                      <button
+                        key={action.key}
+                        type="button"
+                        onClick={() => applyEnhancementAction(action.key)}
+                        className="ai-assistant-action whitespace-nowrap shrink-0 rounded-full px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/25"
+                      >
+                        {action.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Event Type</label>
@@ -1376,6 +1753,16 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                 </span>
               ))}
             </div>
+            {promptCoachingMessages.length > 0 && (
+              <div className="mt-4 rounded-3xl border border-amber-200/20 bg-amber-200/10 p-4 text-sm text-amber-100">
+                <p className="mb-2 text-sm font-semibold text-white">Prompt coaching</p>
+                <ul className="list-inside list-disc space-y-2 text-slate-100">
+                  {promptCoachingMessages.map((message) => (
+                    <li key={message}>{message}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           <button
@@ -1385,6 +1772,17 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           >
             {loading ? 'Generating...' : 'Generate Design'}
           </button>
+          {loading && (
+            <div className="mt-4 rounded-3xl border border-white/10 bg-slate-950/75 p-4 text-sm text-slate-200 shadow-[0_18px_45px_rgba(15,23,42,0.25)]">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-white">{loadingStage}</p>
+                  <p className="mt-1 text-slate-400">{creativeTip}</p>
+                </div>
+                <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-[0.65rem] uppercase tracking-[0.24em] text-cyan-100">Creative Director</span>
+              </div>
+            </div>
+          )}
           </div>
           ) : (
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4 lg:col-span-2">

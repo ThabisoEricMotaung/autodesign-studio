@@ -185,6 +185,139 @@ body {
   box-shadow: 0 22px 70px var(--app-shadow);
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.ai-assistant-shell {
+  border: 1px solid color-mix(in oklab, var(--warning-border) 42%, var(--border-primary));
+  background:
+    radial-gradient(circle at 12% 0%, color-mix(in oklab, #fbbf24 24%, transparent) 0, transparent 36%),
+    radial-gradient(circle at 92% 18%, color-mix(in oklab, var(--accent-primary) 18%, transparent) 0, transparent 34%),
+    linear-gradient(145deg, color-mix(in oklab, var(--bg-card-strong) 84%, #f59e0b 10%), color-mix(in oklab, var(--bg-card) 88%, #0f172a 12%));
+  box-shadow:
+    0 30px 95px color-mix(in oklab, #f59e0b 18%, transparent),
+    0 24px 80px color-mix(in oklab, var(--app-shadow) 88%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.ai-assistant-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent) top / 100% 1px no-repeat,
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.12), transparent 28%);
+  opacity: 0.85;
+}
+
+.ai-assistant-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.035));
+  backdrop-filter: blur(24px);
+}
+
+.ai-assistant-kicker,
+.ai-suggestion-pill {
+  border: 1px solid color-mix(in oklab, #fbbf24 34%, var(--border-primary));
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(255, 255, 255, 0.055));
+  color: color-mix(in oklab, #fde68a 86%, var(--text-primary));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 28px rgba(245, 158, 11, 0.09);
+}
+
+.ai-assistant-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.042));
+  border: 1px solid color-mix(in oklab, var(--border-primary) 72%, #fbbf24 10%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 16px 42px rgba(2, 6, 23, 0.16);
+}
+
+.ai-assistant-label {
+  color: color-mix(in oklab, #fde68a 76%, var(--text-secondary));
+}
+
+.ai-assistant-chip,
+.ai-assistant-action,
+.ai-assistant-ghost-button {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid color-mix(in oklab, var(--border-primary) 70%, #fbbf24 14%);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(251, 191, 36, 0.065));
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 26px rgba(2, 6, 23, 0.12);
+  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease, box-shadow 180ms ease, color 180ms ease;
+}
+
+.ai-assistant-chip::after,
+.ai-assistant-action::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.2), transparent 62%);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.ai-assistant-chip:hover,
+.ai-assistant-action:hover,
+.ai-assistant-ghost-button:hover {
+  transform: translateY(-1px) scale(1.01);
+  border-color: color-mix(in oklab, #fbbf24 42%, var(--border-primary));
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(255, 255, 255, 0.095));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 18px 38px rgba(245, 158, 11, 0.14);
+}
+
+.ai-assistant-chip:hover::after,
+.ai-assistant-action:hover::after {
+  opacity: 1;
+}
+
+.ai-assistant-chip:active,
+.ai-assistant-action:active,
+.ai-assistant-ghost-button:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.ai-assistant-action {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(14, 165, 233, 0.08));
+  color: color-mix(in oklab, #fef3c7 82%, var(--text-primary));
+}
+
+.ai-assistant-insight {
+  border: 1px solid color-mix(in oklab, var(--accent-primary) 26%, var(--border-primary));
+  background: linear-gradient(135deg, color-mix(in oklab, var(--accent-primary-soft) 68%, transparent), rgba(255, 255, 255, 0.045));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme="light"] .ai-assistant-shell {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(251, 191, 36, 0.24) 0, transparent 38%),
+    radial-gradient(circle at 92% 18%, rgba(14, 165, 233, 0.16) 0, transparent 35%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(248, 251, 253, 0.78));
+  box-shadow:
+    0 28px 80px rgba(180, 83, 9, 0.13),
+    0 20px 65px rgba(30, 41, 59, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+:root[data-theme="light"] .ai-assistant-panel,
+:root[data-theme="light"] .ai-assistant-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.46));
+}
+
+:root[data-theme="light"] .ai-assistant-kicker,
+:root[data-theme="light"] .ai-suggestion-pill {
+  color: #854d0e;
+  background: linear-gradient(135deg, rgba(254, 243, 199, 0.9), rgba(255, 255, 255, 0.62));
+}
+
 .adaptive-control {
   background: var(--bg-control);
   border-color: var(--border-primary);
