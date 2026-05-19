@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BrandKit } from './FlyerEditor';
 import DarkDropdown from './DarkDropdown';
+import SmartLocationInput from './SmartLocationInput';
 
 interface GenerationResult {
   header: string;
@@ -18,6 +19,12 @@ interface GenerationResult {
   importedImageUrl?: string;
   supportImageUrl?: string;
 }
+
+type ApiErrorResponse = {
+  error?: string;
+  code?: string;
+  serverConfigurationIssue?: boolean;
+};
 
 type ImagePipelineResult = {
   src?: string;
@@ -53,6 +60,7 @@ const MAX_IMPORT_FILE_SIZE = 8 * 1024 * 1024;
 const GENERATION_TIMEOUT_MS = 90000;
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 const SAFE_IMPORT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const SERVER_CONFIG_TOAST = 'Server configuration issue detected';
 
 const MODE_OPTIONS = [
   { value: 'generate', label: 'Generate from Prompt' },
@@ -399,6 +407,16 @@ const PROMPT_EXAMPLES = [
 
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
+const isServerConfigurationIssue = (data: unknown) => Boolean(
+  data
+  && typeof data === 'object'
+  && (
+    (data as ApiErrorResponse).serverConfigurationIssue
+    || (data as ApiErrorResponse).code === 'OPENAI_API_KEY_MISSING'
+    || (data as ApiErrorResponse).code === 'OPENAI_INVALID_API_KEY'
+  ),
+);
+
 const normalizeBrief = (value: string) => value.toLowerCase().replace(/[^a-z0-9+/\s]/g, ' ').replace(/\s+/g, ' ').trim();
 
 const scoreHints = (normalizedBrief: string, hints: string[]) => hints.reduce((score, hint) => {
@@ -715,6 +733,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<GenerationResult | null>(null);
   const [error, setError] = useState('');
+  const [toastMessage, setToastMessage] = useState('');
   const [promptHelpOpen, setPromptHelpOpen] = useState(false);
   const [brandEventDescription, setBrandEventDescription] = useState('');
   const [autofillLoading, setAutofillLoading] = useState(false);
@@ -743,6 +762,12 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
   const templateOptions = TEMPLATE_OPTIONS_BY_TYPE[type] ?? TEMPLATE_OPTIONS_BY_TYPE.flyer;
   const activeTemplate = selectedTemplate || templateOptions[0].value;
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timeout = window.setTimeout(() => setToastMessage(''), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [toastMessage]);
 
   useEffect(() => {
     if (!templateOptions.some((option) => option.value === activeTemplate)) {
@@ -972,6 +997,9 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
 
       if (!response.ok) {
         const message = data?.error || 'Generation failed';
+        if (isServerConfigurationIssue(data)) {
+          setToastMessage(SERVER_CONFIG_TOAST);
+        }
         console.error('Generation API failed:', {
           message,
           responseStatus: response.status,
@@ -982,6 +1010,9 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
       }
 
       if (data.error) {
+        if (isServerConfigurationIssue(data)) {
+          setToastMessage(SERVER_CONFIG_TOAST);
+        }
         console.error('Generation API returned error:', {
           error: data.error,
           responseStatus: response.status,
@@ -1028,6 +1059,9 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
         });
       }
       if (data.imageError) {
+        if (isServerConfigurationIssue(data)) {
+          setToastMessage(SERVER_CONFIG_TOAST);
+        }
         console.error('Image API returned imageError but Blob processing succeeded', {
           imageError: data.imageError,
           responseStatus: response.status,
@@ -1114,6 +1148,11 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
 
   return (
     <div className="mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
+      {toastMessage && (
+        <div className="fixed left-1/2 top-4 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl border border-red-300/30 bg-red-950/95 px-4 py-3 text-sm font-semibold text-red-50 shadow-[0_22px_60px_rgba(127,29,29,0.35)]">
+          {toastMessage}
+        </div>
+      )}
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_top_left,rgba(251,146,60,0.13),transparent_34%),linear-gradient(135deg,rgba(15,23,42,0.78),rgba(30,27,75,0.56))] p-4 shadow-[0_22px_70px_rgba(15,23,42,0.32)] backdrop-blur-3xl sm:p-5">
         <div className="mb-5 flex items-center justify-between gap-4">
           <div>
@@ -1267,7 +1306,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Location</label>
-                <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Venue, city, rooftop..." className="w-full rounded-2xl border border-white/15 bg-white/10 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20" />
+                <SmartLocationInput value={location} onChange={setLocation} placeholder="Venue, city, rooftop or place" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Target Audience</label>

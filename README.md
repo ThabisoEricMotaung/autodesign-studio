@@ -33,4 +33,10 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
+### OpenAI environment
+
+Server routes require `OPENAI_API_KEY`. Do not expose it as `NEXT_PUBLIC_OPENAI_API_KEY`.
+
+For Vercel, confirm `OPENAI_API_KEY` exists in Project Settings > Environment Variables, is enabled for the Production environment, and redeploy after changing it.
+
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

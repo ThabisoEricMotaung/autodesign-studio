@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import OpenAI from 'openai';
+import type OpenAI from 'openai';
+import {
+  classifyOpenAIError,
+  getErrorMessage,
+  getOpenAIErrorDetails,
+  getOpenAIKeyDiagnostics,
+  openAIJsonError,
+  validateOpenAIConfig,
+} from '@/lib/openaiServer';
 
 type RegenerationSection = 'headline' | 'details' | 'cta' | 'image';
 type DesignType = 'flyer' | 'poster' | 'social';
@@ -35,10 +43,6 @@ const IMAGE_GENERATION_TIMEOUT_MS = 60000;
 const GENERATION_ATTEMPTS = 2;
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
-
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
 class GenerationTimeoutError extends Error {
@@ -47,19 +51,6 @@ class GenerationTimeoutError extends Error {
     this.name = 'GenerationTimeoutError';
   }
 }
-
-const getErrorMessage = (error: unknown) => {
-  if (error instanceof Error && error.message) return error.message;
-  if (error && typeof error === 'object') {
-    const record = error as Record<string, unknown>;
-    if (typeof record.message === 'string' && record.message) return record.message;
-    if (record.error && typeof record.error === 'object') {
-      const nested = record.error as Record<string, unknown>;
-      if (typeof nested.message === 'string' && nested.message) return nested.message;
-    }
-  }
-  return String(error);
-};
 
 const withTimeout = async <T,>(promise: Promise<T>, timeoutMs: number, label: string) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -101,42 +92,6 @@ const retryOperation = async <T,>(
   }
 
   throw lastError;
-};
-
-const getOpenAIKeyDiagnostics = () => {
-  const key = process.env.OPENAI_API_KEY;
-  return {
-    exists: Boolean(key),
-    length: key?.length ?? 0,
-    startsWithSk: Boolean(key?.startsWith('sk-')),
-    nodeEnv: process.env.NODE_ENV || '',
-    vercelEnv: process.env.VERCEL_ENV || '',
-    hasVercelUrl: Boolean(process.env.VERCEL_URL),
-  };
-};
-
-const getOpenAIErrorDetails = (error: unknown) => {
-  if (error && typeof error === 'object') {
-    const record = error as Record<string, unknown>;
-    const response = record.response && typeof record.response === 'object'
-      ? record.response as Record<string, unknown>
-      : undefined;
-    return {
-      name: record.name,
-      message: record.message,
-      status: record.status,
-      code: record.code,
-      type: record.type,
-      param: record.param,
-      requestId: record.request_id || record.requestID,
-      data: record.data,
-      response: record.response,
-      responseStatus: response?.status,
-      responseData: response?.data,
-      error: record.error,
-    };
-  }
-  return { message: String(error) };
 };
 
 const getImageErrorMessage = (error: unknown) => {
@@ -263,7 +218,7 @@ const isRateLimited = (request: NextRequest) => {
   return false;
 };
 
-const generateImageUrlOnce = async (imagePrompt: string) => {
+const generateImageUrlOnce = async (openai: OpenAI, imagePrompt: string) => {
   console.log('OpenAI image generation request', JSON.stringify({
     model: IMAGE_MODEL,
     promptLength: imagePrompt.length,
@@ -340,10 +295,10 @@ const generateImageUrlOnce = async (imagePrompt: string) => {
   return undefined;
 };
 
-const generateImageUrl = async (imagePrompt: string) => retryOperation(
+const generateImageUrl = async (openai: OpenAI, imagePrompt: string) => retryOperation(
   'image generation',
   async () => {
-    const imageUrl = await generateImageUrlOnce(imagePrompt);
+    const imageUrl = await generateImageUrlOnce(openai, imagePrompt);
     if (!imageUrl) {
       throw new Error('OpenAI image generation returned no URL or base64 image data.');
     }
@@ -352,11 +307,13 @@ const generateImageUrl = async (imagePrompt: string) => retryOperation(
 );
 
 const generateParsedText = async ({
+  openai,
   label,
   systemPrompt,
   userPrompt,
   maxTokens,
 }: {
+  openai: OpenAI;
   label: string;
   systemPrompt: string;
   userPrompt: string;
@@ -401,16 +358,13 @@ const generateParsedText = async ({
 
 export async function POST(request: NextRequest) {
   try {
-    // Check if OpenAI API key is configured
-    console.log('OpenAI runtime config', JSON.stringify({
+    const openAIConfig = validateOpenAIConfig('/api/generate');
+    if (!openAIConfig.ok) return openAIConfig.response;
+    const { client: openai } = openAIConfig;
+    console.log('OpenAI generate route ready', {
       key: getOpenAIKeyDiagnostics(),
       imageModel: IMAGE_MODEL,
-    }));
-
-    if (!process.env.OPENAI_API_KEY) {
-      console.error('OpenAI API key is missing.', JSON.stringify(getOpenAIKeyDiagnostics()));
-      return jsonError('AI generation is temporarily unavailable.', 500);
-    }
+    });
 
     if (!validateSameOrigin(request)) {
       return jsonError('Request origin is not allowed.', 403);
@@ -484,6 +438,7 @@ export async function POST(request: NextRequest) {
 
       try {
         const parsedData = await generateParsedText({
+          openai,
           label: `${section} regeneration text generation`,
           systemPrompt: sectionPrompt,
           userPrompt: `User request: ${prompt}\nCurrent flyer JSON: ${currentDesignContext}`,
@@ -502,7 +457,7 @@ export async function POST(request: NextRequest) {
 
         if (section === 'image') {
           try {
-            const imageUrl = await generateImageUrl(regeneratedValue);
+            const imageUrl = await generateImageUrl(openai, regeneratedValue);
             return NextResponse.json({ imagePrompt: regeneratedValue, imageUrl, generatedImage: imageUrl, finalImageSrc: imageUrl });
           } catch (imageError) {
             const details = getOpenAIErrorDetails(imageError);
@@ -511,21 +466,28 @@ export async function POST(request: NextRequest) {
               message,
               actualExceptionMessage: message,
               responseStatus: details.responseStatus || details.status,
-              responseData: details.responseData || details.data || details.error,
+              responseData: details.responseData || details.error,
               details,
             });
-            return jsonError(`Failed to regenerate image: ${message}`, 500);
+            const classified = classifyOpenAIError(imageError);
+            return openAIJsonError(`Failed to regenerate image: ${classified.message}`, classified.status, classified.code, classified.serverConfigurationIssue);
           }
         }
 
         return NextResponse.json({ [responseKey]: regeneratedValue });
       } catch (textError) {
         const message = getErrorMessage(textError);
+        const classified = classifyOpenAIError(textError);
         console.error(`${section} regeneration text generation failed after retry`, {
           message,
           details: getOpenAIErrorDetails(textError),
         });
-        return jsonError(`Failed to regenerate valid content: ${message}`, 500);
+        return openAIJsonError(
+          `Failed to regenerate valid content: ${classified.message}`,
+          classified.status,
+          classified.code,
+          classified.serverConfigurationIssue,
+        );
       }
     }
 
@@ -579,6 +541,7 @@ Optimize for social platforms with concise, engaging language. Return only valid
     let parsedData: Record<string, unknown>;
     try {
       parsedData = await generateParsedText({
+        openai,
         label: 'text generation',
         systemPrompt,
         userPrompt,
@@ -586,11 +549,17 @@ Optimize for social platforms with concise, engaging language. Return only valid
       });
     } catch (textError) {
       const message = getErrorMessage(textError);
+      const classified = classifyOpenAIError(textError);
       console.error('Text generation failed after retry', {
         message,
         details: getOpenAIErrorDetails(textError),
       });
-      return jsonError(`Failed to generate valid content structure: ${message}`, 500);
+      return openAIJsonError(
+        `Failed to generate valid content structure: ${classified.message}`,
+        classified.status,
+        classified.code,
+        classified.serverConfigurationIssue,
+      );
     }
 
     const sanitizedData = {
@@ -610,7 +579,7 @@ Optimize for social platforms with concise, engaging language. Return only valid
 
     // Generate image using the imagePrompt
     try {
-      const imageUrl = await generateImageUrl(sanitizedData.imagePrompt);
+      const imageUrl = await generateImageUrl(openai, sanitizedData.imagePrompt);
       const finalImageSrc = imageUrl;
       if (!imageUrl) {
         const message = 'OpenAI image generation returned no URL or base64 image data.';
@@ -638,15 +607,22 @@ Optimize for social platforms with concise, engaging language. Return only valid
         message,
         actualExceptionMessage: message,
         responseStatus: details.responseStatus || details.status,
-        responseData: details.responseData || details.data || details.error,
+        responseData: details.responseData || details.error,
         details,
       });
       console.error('Generated image missing', {
         sanitizedData,
         responseStatus: details.responseStatus || details.status,
-        responseData: details.responseData || details.data || details.error,
+        responseData: details.responseData || details.error,
       });
-      return NextResponse.json({ ...sanitizedData, imageError: message });
+      const classified = classifyOpenAIError(imageError);
+      return NextResponse.json({
+        ...sanitizedData,
+        error: classified.message,
+        imageError: classified.message,
+        code: classified.code,
+        serverConfigurationIssue: classified.serverConfigurationIssue,
+      }, { status: classified.serverConfigurationIssue ? classified.status : 200 });
     }
 
     return NextResponse.json(sanitizedData);

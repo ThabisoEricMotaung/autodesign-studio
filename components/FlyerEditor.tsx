@@ -150,6 +150,14 @@ type EnhancementSuggestion = {
   variations?: Array<Pick<FlyerData, 'headline' | 'details' | 'cta'>>;
 };
 
+type ApiErrorResponse = {
+  error?: string;
+  code?: string;
+  serverConfigurationIssue?: boolean;
+};
+
+const SERVER_CONFIG_TOAST = 'Server configuration issue detected';
+
 const EXPORT_FORMATS: Record<ExportFormat, ExportFormatConfig> = {
   'instagram-portrait': {
     name: 'Instagram Portrait',
@@ -760,6 +768,15 @@ const isTextTarget = (id: LayoutTarget) => ORDERED_TEXT_TARGETS.includes(id);
 const focusWithoutScroll = (element: HTMLInputElement | HTMLTextAreaElement | null) => {
   element?.focus({ preventScroll: true });
 };
+const isServerConfigurationIssue = (data: unknown) => Boolean(
+  data
+  && typeof data === 'object'
+  && (
+    (data as ApiErrorResponse).serverConfigurationIssue
+    || (data as ApiErrorResponse).code === 'OPENAI_API_KEY_MISSING'
+    || (data as ApiErrorResponse).code === 'OPENAI_INVALID_API_KEY'
+  ),
+);
 const getProjectSource = (snapshot: EditorSnapshot, explicitSource?: SavedProject['source']) => {
   if (explicitSource) return explicitSource;
   if (snapshot.data.importedImageUrl) return 'edited';
@@ -1028,6 +1045,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const [regeneratingTarget, setRegeneratingTarget] = useState<RegenerationTarget | null>(null);
   const [enhancingAction, setEnhancingAction] = useState<EnhancementAction | null>(null);
   const [enhancementSuggestions, setEnhancementSuggestions] = useState<EnhancementSuggestion[]>([]);
+  const [toastMessage, setToastMessage] = useState('');
   const [projectName, setProjectName] = useState('');
   const [savedProjects, setSavedProjects] = useState<SavedProject[]>([]);
   const [previewCaptureSize, setPreviewCaptureSize] = useState(() => ({
@@ -1049,6 +1067,12 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const presentRef = useRef(history.present);
   const { present } = history;
   const { data, brandKit: activeBrandKit, layout, layers, template: activeTemplate, exportFormat, preferences } = present;
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timeout = window.setTimeout(() => setToastMessage(''), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [toastMessage]);
 
   const createSnapshot = useCallback((overrides?: Partial<EditorSnapshot>): EditorSnapshot => ({
     data: { ...presentRef.current.data },
@@ -1849,6 +1873,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
       const suggestionData = await response.json();
       if (!response.ok || suggestionData.error) {
+        if (isServerConfigurationIssue(suggestionData)) {
+          setToastMessage(SERVER_CONFIG_TOAST);
+        }
         alert(suggestionData?.error || 'Failed to create enhancement suggestion.');
         return;
       }
@@ -1970,6 +1997,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       const regeneratedData = await response.json();
       if (!response.ok || regeneratedData.error) {
         const message = regeneratedData?.error || 'Section regeneration failed';
+        if (isServerConfigurationIssue(regeneratedData)) {
+          setToastMessage(SERVER_CONFIG_TOAST);
+        }
         console.error('Section regeneration failed', {
           section,
           status: response.status,
@@ -2313,6 +2343,11 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
   return (
     <div className="mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
+      {toastMessage && (
+        <div className="fixed left-1/2 top-4 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl border border-red-300/30 bg-red-950/95 px-4 py-3 text-sm font-semibold text-red-50 shadow-[0_22px_60px_rgba(127,29,29,0.35)]">
+          {toastMessage}
+        </div>
+      )}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(340px,440px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(380px,480px)]">
         {/* Brand Kit Panel */}
         <div className="grid content-start gap-4 xl:grid-cols-2">
