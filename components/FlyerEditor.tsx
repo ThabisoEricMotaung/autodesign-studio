@@ -4,6 +4,9 @@ import { createContext, useCallback, useContext, useState, useRef, useEffect, ty
 import { toPng } from 'html-to-image';
 import jsPDF from 'jspdf';
 import DarkDropdown from './DarkDropdown';
+import CanvasToolbar, { type CanvasTextStyle, type CanvasStyleMap, type CanvasElementType } from './CanvasToolbar';
+import CampaignGenerator from './CampaignGenerator';
+import { type GeneratorContext, loadProjects as loadProjectsFromStorage, persistProjects as persistProjectsToStorage, MAX_PROJECTS } from '@/lib/projects';
 
 interface FlyerData {
   header: string;
@@ -27,11 +30,15 @@ export interface BrandKit {
   accentColor: string;
   fontStyle: string;
   logoUrl?: string;
+  tagline?: string;
+  tone?: string;
+  visualStyle?: string;
+  industry?: string;
 }
 
 type LayoutTarget = 'logo' | 'headline' | 'details' | 'cta' | 'image' | 'supportImage';
 type LayerTarget = LayoutTarget | 'shape';
-type RegenerationTarget = 'headline' | 'details' | 'cta' | 'image';
+type RegenerationTarget = 'headline' | 'details' | 'cta' | 'image' | 'all';
 
 type LayoutItem = {
   x: number;
@@ -106,6 +113,7 @@ type EditorPreferences = {
   ctaGapScale: number;
   cornerRadius: number;
   imageHeightScale: number;
+  canvasStyles?: CanvasStyleMap;
 };
 
 type EditorSnapshot = {
@@ -126,10 +134,12 @@ type HistoryState = {
 
 type LayoutSetter = (updater: (previousLayout: LayoutState) => LayoutState) => void;
 
-type SavedProject = {
+export type SavedProject = {
   id: string;
   name: string;
+  userEmail: string;
   snapshot: EditorSnapshot;
+  generatorContext?: GeneratorContext;
   source?: 'AI-generated' | 'manual' | 'edited';
   createdAt: string;
   updatedAt: string;
@@ -215,8 +225,7 @@ const DRAG_SAFE_PADDING = 16;
 const SECTION_SAFE_GAP = 16;
 const ORDERED_TEXT_TARGETS: LayoutTarget[] = ['headline', 'details', 'cta'];
 const MAX_HISTORY = 60;
-const PROJECTS_STORAGE_KEY = 'autodesign-studio-projects';
-const MAX_SAVED_PROJECTS = 20;
+const PROJECTS_STORAGE_KEY = 'autodesign-studio-projects'; // legacy key — kept for migration
 const MAX_LOGO_FILE_SIZE = 2 * 1024 * 1024;
 const MAX_DESIGN_IMAGE_FILE_SIZE = 8 * 1024 * 1024;
 
@@ -1008,13 +1017,17 @@ function DraggableControl({
   );
 }
 
-export default function FlyerEditor({ initialData, loading, template = 'default', brandKit, onBrandKitChange, onTemplateChange }: {
+export default function FlyerEditor({ initialData, loading, template = 'default', brandKit, onBrandKitChange, onTemplateChange, userEmail, generatorContext, projectToOpen, onSaveProject }: {
   initialData?: Partial<FlyerData>;
   loading?: boolean;
   template?: FlyerTemplate;
   brandKit: BrandKit;
   onBrandKitChange: (brandKit: BrandKit) => void;
   onTemplateChange: (template: FlyerTemplate) => void;
+  userEmail?: string;
+  generatorContext?: GeneratorContext;
+  projectToOpen?: SavedProject | null;
+  onSaveProject?: (project: SavedProject) => void;
 }) {
   const initialSnapshot: EditorSnapshot = {
   data: {
@@ -1040,6 +1053,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   };
 
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [canvasMode, setCanvasMode] = useState(false);
+  const [canvasSelectedEl, setCanvasSelectedEl] = useState<CanvasElementType>(null);
   const [editingField, setEditingField] = useState<keyof FlyerData | null>(null);
   const [contentWarnings, setContentWarnings] = useState<ContentWarning[]>([]);
   const [regeneratingTarget, setRegeneratingTarget] = useState<RegenerationTarget | null>(null);
@@ -1048,6 +1063,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const [toastMessage, setToastMessage] = useState('');
   const [projectName, setProjectName] = useState('');
   const [savedProjects, setSavedProjects] = useState<SavedProject[]>([]);
+  const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const [previewCaptureSize, setPreviewCaptureSize] = useState(() => ({
     width: EXPORT_FORMATS[initialSnapshot.exportFormat].previewWidth,
     height: EXPORT_FORMATS[initialSnapshot.exportFormat].previewHeight,
@@ -1073,6 +1090,15 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const timeout = window.setTimeout(() => setToastMessage(''), 6000);
     return () => window.clearTimeout(timeout);
   }, [toastMessage]);
+
+  useEffect(() => {
+    if (!canvasMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCanvasSelectedEl(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [canvasMode]);
 
   const createSnapshot = useCallback((overrides?: Partial<EditorSnapshot>): EditorSnapshot => ({
     data: { ...presentRef.current.data },
@@ -1167,14 +1193,12 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   }, []);
 
   const persistProjects = useCallback((projects: SavedProject[]) => {
-    const boundedProjects = projects.slice(0, MAX_SAVED_PROJECTS);
-    setSavedProjects(boundedProjects);
-    try {
-      localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(boundedProjects));
-    } catch (error) {
-      console.error('Failed to save projects to localStorage:', error);
+    const bounded = projects.slice(0, MAX_PROJECTS);
+    setSavedProjects(bounded);
+    if (userEmail) {
+      persistProjectsToStorage(userEmail, bounded);
     }
-  }, []);
+  }, [userEmail]);
 
   const applyProjectSnapshot = useCallback((snapshot: EditorSnapshot) => {
     const nextPresent = normalizeSnapshot(snapshot);
@@ -1197,14 +1221,27 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const nextProject: SavedProject = {
       id: createProjectId(),
       name: trimmedName || fallbackName,
+      userEmail: userEmail ?? '',
       snapshot,
+      generatorContext,
       source: getProjectSource(snapshot),
       createdAt: now,
       updatedAt: now,
     };
     persistProjects([nextProject, ...savedProjects]);
     setProjectName(nextProject.name);
-  }, [persistProjects, projectName, savedProjects]);
+    onSaveProject?.(nextProject);
+  }, [persistProjects, projectName, savedProjects, userEmail, generatorContext, onSaveProject]);
+
+  const renameProject = useCallback((projectId: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const updated = savedProjects.map((p) =>
+      p.id === projectId ? { ...p, name: trimmed, updatedAt: new Date().toISOString() } : p,
+    );
+    persistProjects(updated);
+    setRenamingProjectId(null);
+  }, [persistProjects, savedProjects]);
 
   const reopenProject = useCallback((project: SavedProject) => {
     applyProjectSnapshot(project.snapshot);
@@ -1229,18 +1266,28 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   }, [persistProjects, savedProjects]);
 
   useEffect(() => {
-    try {
-      const rawProjects = localStorage.getItem(PROJECTS_STORAGE_KEY);
-      if (!rawProjects) return;
-      const parsedProjects = JSON.parse(rawProjects) as SavedProject[];
-      setSavedProjects(parsedProjects.slice(0, MAX_SAVED_PROJECTS).map((project) => ({
-        ...project,
-        snapshot: normalizeSnapshot(project.snapshot),
-      })));
-    } catch (error) {
-      console.error('Failed to load saved projects:', error);
+    if (!userEmail) {
+      // Legacy fallback: migrate from un-scoped key on first load
+      try {
+        const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as SavedProject[];
+        setSavedProjects(parsed.slice(0, MAX_PROJECTS).map((p) => ({
+          ...p, snapshot: normalizeSnapshot(p.snapshot),
+        })));
+      } catch { /* ignore */ }
+      return;
     }
-  }, []);
+    const loaded = loadProjectsFromStorage<SavedProject>(userEmail);
+    if (loaded.length === 0) return;
+    setSavedProjects(loaded.map((p) => ({ ...p, snapshot: normalizeSnapshot(p.snapshot) })));
+  }, [userEmail]);
+
+  useEffect(() => {
+    if (!projectToOpen) return;
+    applyProjectSnapshot(projectToOpen.snapshot);
+    setProjectName(projectToOpen.name);
+  }, [projectToOpen, applyProjectSnapshot]);
 
   const undo = useCallback(() => {
     setHistory((previous) => {
@@ -1540,6 +1587,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const startEditing = (field: keyof FlyerData) => {
     rememberEditStart();
     setEditingField(field);
+    if (canvasMode && (field === 'headline' || field === 'details' || field === 'cta')) {
+      setCanvasSelectedEl(field as CanvasElementType);
+    }
   };
 
   const stopEditing = () => {
@@ -1585,6 +1635,22 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const previousSnapshot = createSnapshot();
     const nextPreferences = { ...presentRef.current.preferences, [field]: value };
     commitHistory(previousSnapshot, createSnapshot({ preferences: nextPreferences }));
+  };
+
+
+  const updateCanvasStyle = (element: 'headline' | 'details' | 'cta', key: keyof CanvasTextStyle, value: string | number) => {
+    const prevSnap = createSnapshot();
+    const prev = presentRef.current.preferences.canvasStyles ?? {};
+    const prevEl: CanvasTextStyle = prev[element] ?? {};
+    const nextEl: CanvasTextStyle = { ...prevEl };
+    const k = key as string;
+    if (value === '' || (key === 'sizeScale' && value === 1)) {
+      delete (nextEl as Record<string, unknown>)[k];
+    } else {
+      (nextEl as Record<string, unknown>)[k] = value;
+    }
+    const nextStyles = { ...prev, [element]: Object.keys(nextEl).length > 0 ? nextEl : undefined };
+    commitHistory(prevSnap, createSnapshot({ preferences: { ...presentRef.current.preferences, canvasStyles: nextStyles } }));
   };
 
   const updateFontStyle = (value: string) => {
@@ -1952,12 +2018,19 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         `Details: ${currentSnapshot.data.details}`,
         `CTA: ${currentSnapshot.data.cta}`,
       ].filter(Boolean).join('\n');
-    const regenerationPrompt = [
-      `Regenerate only the ${section} for this flyer. Keep all other content unchanged.`,
-      `Original user prompt: ${sourcePrompt}`,
-      `Selected template: ${currentSnapshot.template}`,
-      currentSnapshot.data.imagePrompt ? `Current image prompt: ${currentSnapshot.data.imagePrompt}` : '',
-    ].filter(Boolean).join('\n');
+    const isFullRegen = section === 'all';
+    const regenerationPrompt = isFullRegen
+      ? [
+          'Regenerate all flyer content with fresh creative ideas while maintaining the same theme and context.',
+          `Original user prompt: ${sourcePrompt}`,
+          `Selected template: ${currentSnapshot.template}`,
+        ].filter(Boolean).join('\n')
+      : [
+          `Regenerate only the ${section} for this flyer. Keep all other content unchanged.`,
+          `Original user prompt: ${sourcePrompt}`,
+          `Selected template: ${currentSnapshot.template}`,
+          currentSnapshot.data.imagePrompt ? `Current image prompt: ${currentSnapshot.data.imagePrompt}` : '',
+        ].filter(Boolean).join('\n');
     setRegeneratingTarget(section);
 
     try {
@@ -1976,7 +2049,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         body: JSON.stringify({
           prompt: regenerationPrompt,
           type: 'flyer',
-          section,
+          ...(!isFullRegen && { section }),
           template: currentSnapshot.template,
           imagePrompt: currentSnapshot.data.imagePrompt,
           currentDesign: {
@@ -2006,14 +2079,26 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           message,
           response: regeneratedData,
         });
-        alert(`Failed to regenerate ${section}. Please try again.`);
+        alert(`Failed to regenerate ${section === 'all' ? 'full design' : section}. Please try again.`);
         return;
       }
 
       const latestSnapshot = presentRef.current;
       const nextData: FlyerData = { ...latestSnapshot.data };
 
-      if (section === 'image') {
+      if (isFullRegen) {
+        if (regeneratedData.headline && typeof regeneratedData.headline === 'string') nextData.headline = regeneratedData.headline;
+        if (regeneratedData.details && typeof regeneratedData.details === 'string') nextData.details = regeneratedData.details;
+        if (regeneratedData.cta && typeof regeneratedData.cta === 'string') nextData.cta = regeneratedData.cta;
+        if (regeneratedData.header && typeof regeneratedData.header === 'string') nextData.header = regeneratedData.header;
+        const newImageSrc = regeneratedData.finalImageSrc || regeneratedData.imageUrl || regeneratedData.generatedImage;
+        if (newImageSrc && typeof newImageSrc === 'string') {
+          nextData.finalImageSrc = newImageSrc;
+          nextData.imageUrl = newImageSrc;
+          nextData.generatedImage = newImageSrc;
+        }
+        if (regeneratedData.imagePrompt && typeof regeneratedData.imagePrompt === 'string') nextData.imagePrompt = regeneratedData.imagePrompt;
+      } else if (section === 'image') {
         if (!regeneratedData.imageUrl || typeof regeneratedData.imageUrl !== 'string') {
           console.error('Image regeneration returned no usable imageUrl; keeping existing image.', {
             section,
@@ -2046,7 +2131,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         section,
         error,
       });
-      alert(`Failed to regenerate ${section}. Please check your OpenAI API key and try again.`);
+      alert(`Failed to regenerate ${section === 'all' ? 'full design' : section}. Please check your OpenAI API key and try again.`);
     } finally {
       setRegeneratingTarget(null);
     }
@@ -2131,6 +2216,37 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const flyerLayoutStyles = `.flyer-card .flyer-text-stack { overflow: hidden; } .flyer-card [data-drag-id="cta"] { display: flex; justify-content: center; align-items: center; max-width: 100%; overflow: visible; } .flyer-card [data-drag-id="headline"] h2, .flyer-card .flyer-headline-copy { display: -webkit-box; -webkit-line-clamp: var(--flyer-headline-lines); -webkit-box-orient: vertical; overflow: hidden; } .flyer-card [data-drag-id="details"] p, .flyer-card .flyer-detail-copy { display: -webkit-box; -webkit-line-clamp: var(--flyer-detail-lines); -webkit-box-orient: vertical; overflow: hidden; } .flyer-card [data-drag-id="cta"] button, .flyer-card [data-drag-id="cta"] input, .flyer-card .flyer-cta-copy { box-sizing: border-box; display: inline-flex !important; align-items: center; justify-content: center; flex: 0 0 auto; white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; overflow: visible; text-overflow: clip; text-align: center; line-height: var(--flyer-cta-leading); width: fit-content !important; min-width: max-content; max-width: var(--flyer-cta-safe-width); padding-left: max(var(--flyer-cta-x), 0.875rem); padding-right: max(var(--flyer-cta-x), 0.875rem); } .flyer-card [data-drag-id="cta"] button > *, .flyer-card [data-drag-id="cta"] input > *, .flyer-card .flyer-cta-copy > * { white-space: nowrap !important; }`;
   const imageSafeAreaStyles = `.flyer-card .flyer-image-area { box-sizing: border-box; padding-block: clamp(8px, 1.5cqw, 18px) !important; padding-inline: clamp(10px, 2.2cqw, 24px) !important; } .flyer-card .flyer-image-area img { border-radius: clamp(10px, 1.5cqw, 18px); object-position: center 43%; object-fit: contain; transform: none !important; }`;
 
+
+  const activeCanvasStyles = preferences.canvasStyles ?? {};
+  const buildCanvasOverrideCSS = () => {
+    const defs: Array<{ dragId: string; tags: string; style: CanvasTextStyle | undefined }> = [
+      { dragId: 'headline', tags: 'h2, input', style: activeCanvasStyles.headline },
+      { dragId: 'details',  tags: 'p, textarea', style: activeCanvasStyles.details },
+      { dragId: 'cta',      tags: 'button, input', style: activeCanvasStyles.cta },
+    ];
+    return defs.map(({ dragId, tags, style }) => {
+      if (!style) return '';
+      const rules: string[] = [];
+      if (style.color)    rules.push(`color:${style.color}!important`);
+      if (style.align)    rules.push(`text-align:${style.align}!important`);
+      if (style.weight)   rules.push(`font-weight:${style.weight}!important`);
+      if (style.tracking) rules.push(`letter-spacing:${style.tracking}!important`);
+      if (style.sizeScale !== undefined && style.sizeScale !== 1)
+        rules.push(`font-size:calc(var(--flyer-${dragId === 'headline' ? 'headline' : dragId === 'details' ? 'detail' : 'cta'}-size)*${style.sizeScale})!important`);
+      return rules.length
+        ? `.flyer-card [data-drag-id="${dragId}"] ${tags}{${rules.join(';')}}`
+        : '';
+    }).filter(Boolean).join(' ');
+  };
+  const canvasOverrideCSS = buildCanvasOverrideCSS();
+  const canvasSelectionCSS = canvasMode ? `
+    .flyer-card[data-canvas-mode] [data-drag-id="headline"],.flyer-card[data-canvas-mode] [data-drag-id="details"],.flyer-card[data-canvas-mode] [data-drag-id="cta"]{cursor:pointer;border-radius:4px;transition:outline 120ms ease,background 120ms ease;outline:2px solid transparent;outline-offset:3px}
+    .flyer-card[data-canvas-mode] [data-drag-id="headline"]:hover,.flyer-card[data-canvas-mode] [data-drag-id="details"]:hover,.flyer-card[data-canvas-mode] [data-drag-id="cta"]:hover{outline-color:rgba(34,211,238,0.45);background:rgba(34,211,238,0.04)}
+    ${canvasSelectedEl && canvasSelectedEl !== 'image' ? `.flyer-card[data-canvas-mode] [data-drag-id="${canvasSelectedEl}"]{outline-color:rgba(34,211,238,0.85)!important;background:rgba(34,211,238,0.07)!important}` : ''}
+    .flyer-card[data-canvas-mode] .flyer-image-area{cursor:pointer;outline:2px solid transparent;outline-offset:3px;transition:outline 120ms ease}
+    .flyer-card[data-canvas-mode] .flyer-image-area:hover{outline-color:rgba(34,211,238,0.45)}
+    ${canvasSelectedEl === 'image' ? '.flyer-card[data-canvas-mode] .flyer-image-area{outline-color:rgba(34,211,238,0.85)!important}' : ''}
+  ` : '';
   const normalizeExportNodeStyles = (root: HTMLElement) => {
     const originalStyles = {
       padding: root.style.padding,
@@ -2494,14 +2610,18 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           </div>
 
           <div className="rounded-2xl border border-amber-200/10 bg-[radial-gradient(circle_at_top_right,rgba(251,191,36,0.11),transparent_42%),rgba(15,23,42,0.58)] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
-            <h3 className="flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">S</span> Saved Projects</h3>
-            <p className="mb-3 mt-1 text-xs text-slate-400">Saved AI and manual editor states.</p>
+            <h3 className="flex items-center gap-2 text-base font-semibold text-white">
+              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">S</span>
+              Saved Projects
+            </h3>
+            <p className="mb-3 mt-1 text-xs text-slate-400">Save this design as a named project.</p>
             <div className="space-y-3 divide-y divide-white/10">
               <div className="grid gap-2 sm:grid-cols-[1fr_auto] pb-3">
                 <input
                   type="text"
                   value={projectName}
-                  onChange={(event) => setProjectName(event.target.value)}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') saveProject(); }}
                   className="min-w-0 rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-sm text-white placeholder:text-slate-400 outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20"
                   placeholder="Project name"
                 />
@@ -2510,57 +2630,79 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   onClick={saveProject}
                   className="rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2 text-xs font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
                 >
-                  Save Project
+                  Save
                 </button>
               </div>
 
-              <div className="max-h-52 space-y-2 overflow-y-auto pr-1 pt-3">
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-0.5 pt-3">
                 {savedProjects.length === 0 ? (
-                  <p className="rounded-2xl border border-white/10 bg-slate-950/20 px-3 py-3 text-sm text-slate-300">
-                    No saved projects yet.
+                  <p className="rounded-2xl border border-white/8 bg-white/5 px-3 py-4 text-center text-xs text-slate-400">
+                    No projects yet. Generate a design and save it here.
                   </p>
                 ) : (
                   savedProjects.map((project) => {
-                    const source = getProjectSource(project.snapshot, project.source);
+                    const src = getProjectSource(project.snapshot, project.source);
+                    const isRenaming = renamingProjectId === project.id;
                     return (
-                    <div key={project.id} className="rounded-2xl border border-white/10 bg-slate-950/20 p-3">
-                      <div className="flex flex-col gap-2">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="font-semibold text-white">{project.name}</h4>
-                            <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-cyan-100">
-                              {source}
-                            </span>
+                      <div key={project.id} className="rounded-2xl border border-white/10 bg-slate-950/30 p-3 transition hover:border-white/15">
+                        {isRenaming ? (
+                          <div className="flex gap-2">
+                            <input
+                              autoFocus
+                              type="text"
+                              value={renameValue}
+                              onChange={(e) => setRenameValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') renameProject(project.id, renameValue);
+                                if (e.key === 'Escape') setRenamingProjectId(null);
+                              }}
+                              onBlur={() => renameProject(project.id, renameValue)}
+                              className="min-w-0 flex-1 rounded-xl border border-cyan-300/30 bg-white/10 px-2.5 py-1.5 text-sm text-white outline-none focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15"
+                            />
                           </div>
-                          <p className="text-xs text-slate-400">
-                            {EXPORT_FORMATS[project.snapshot.exportFormat].name} / {project.snapshot.template}
-                          </p>
-                        </div>
-                        <div className="grid gap-2 sm:grid-cols-3">
-                          <button
-                            type="button"
-                            onClick={() => reopenProject(project)}
-                            className="rounded-full border border-white/15 bg-white/10 px-2 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15"
-                          >
-                            Reopen
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => duplicateProject(project)}
-                            className="rounded-full border border-white/15 bg-white/10 px-2 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15"
-                          >
-                            Duplicate
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteProject(project.id)}
-                            className="rounded-full border border-red-300/20 bg-red-500/10 px-2 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-500/20"
-                          >
-                            Delete
-                          </button>
-                        </div>
+                        ) : (
+                          <>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate text-sm font-semibold text-white">{project.name}</span>
+                                  <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-widest text-cyan-100">{src}</span>
+                                </div>
+                                {project.snapshot.data.headline ? (
+                                  <p className="mt-0.5 truncate text-xs text-slate-400">{project.snapshot.data.headline}</p>
+                                ) : null}
+                                <p className="mt-0.5 text-[0.65rem] text-slate-500">
+                                  {EXPORT_FORMATS[project.snapshot.exportFormat]?.name} · {project.snapshot.template}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 gap-1 pt-0.5">
+                                {[project.snapshot.brandKit.primaryColor, project.snapshot.brandKit.secondaryColor].map((c, i) => (
+                                  <div key={i} className="h-3 w-3 rounded-full border border-white/20" style={{ backgroundColor: c }} />
+                                ))}
+                              </div>
+                            </div>
+                            <div className="mt-2.5 grid grid-cols-4 gap-1">
+                              {(
+                                [
+                                  { label: 'Open', action: () => reopenProject(project), cls: 'border-white/15 bg-white/8 text-white hover:bg-white/15' },
+                                  { label: 'Rename', action: () => { setRenamingProjectId(project.id); setRenameValue(project.name); }, cls: 'border-white/15 bg-white/8 text-white hover:bg-white/15' },
+                                  { label: 'Dupe', action: () => duplicateProject(project), cls: 'border-white/15 bg-white/8 text-white hover:bg-white/15' },
+                                  { label: 'Delete', action: () => deleteProject(project.id), cls: 'border-red-400/20 bg-red-500/8 text-red-200 hover:bg-red-500/18' },
+                                ] as const
+                              ).map(({ label, action, cls }) => (
+                                <button
+                                  key={label}
+                                  type="button"
+                                  onClick={action}
+                                  className={`rounded-full border px-1.5 py-1 text-[0.65rem] font-semibold transition ${cls}`}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
                       </div>
-                    </div>
                     );
                   })
                 )}
@@ -2712,7 +2854,23 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-3">
-                  <label className="block text-xs font-medium text-slate-200">Headline</label>
+                  <div className="flex items-center gap-2">
+                    <label className="block text-xs font-medium text-slate-200">Headline</label>
+              <button
+                type="button"
+                onClick={() => regenerateSection('headline')}
+                disabled={Boolean(regeneratingTarget) || loading}
+                title="Regenerate headline with AI"
+                className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-1.5 py-0.5 text-[0.6rem] font-medium text-slate-400 transition hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {regeneratingTarget === 'headline' ? (
+                  <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
+                ) : (
+                  <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                )}
+                ↻
+              </button>
+                  </div>
                   <div className="flex items-center gap-2">
                     {getFieldWarning('headline') && (
                       <span className={`text-xs font-semibold ${getFieldWarning('headline')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
@@ -2741,7 +2899,23 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
               <div className="lg:col-span-2">
                 <div className="mb-1.5 flex items-center justify-between gap-3">
-                  <label className="block text-xs font-medium text-slate-200">Details</label>
+                  <div className="flex items-center gap-2">
+                    <label className="block text-xs font-medium text-slate-200">Details</label>
+              <button
+                type="button"
+                onClick={() => regenerateSection('details')}
+                disabled={Boolean(regeneratingTarget) || loading}
+                title="Regenerate details with AI"
+                className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-1.5 py-0.5 text-[0.6rem] font-medium text-slate-400 transition hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {regeneratingTarget === 'details' ? (
+                  <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
+                ) : (
+                  <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                )}
+                ↻
+              </button>
+                  </div>
                   <div className="flex items-center gap-2">
                     {getFieldWarning('details') && (
                       <span className={`text-xs font-semibold ${getFieldWarning('details')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
@@ -2769,7 +2943,23 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-3">
-                  <label className="block text-xs font-medium text-slate-200">Call to Action</label>
+                  <div className="flex items-center gap-2">
+                    <label className="block text-xs font-medium text-slate-200">Call to Action</label>
+              <button
+                type="button"
+                onClick={() => regenerateSection('cta')}
+                disabled={Boolean(regeneratingTarget) || loading}
+                title="Regenerate cta with AI"
+                className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-1.5 py-0.5 text-[0.6rem] font-medium text-slate-400 transition hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {regeneratingTarget === 'cta' ? (
+                  <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
+                ) : (
+                  <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                )}
+                ↻
+              </button>
+                  </div>
                   <div className="flex items-center gap-2">
                     {getFieldWarning('cta') && (
                       <span className={`text-xs font-semibold ${getFieldWarning('cta')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
@@ -2796,23 +2986,37 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-2">
                 <label className="mb-2 block text-xs font-medium text-slate-200">AI Regeneration</label>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {REGENERATION_CONTROLS.map(({ section, label }) => {
-                    const isRegenerating = regeneratingTarget === section;
-                    return (
-                      <button
-                        key={section}
-                        type="button"
-                        onClick={() => regenerateSection(section)}
-                        disabled={Boolean(regeneratingTarget) || loading}
-                        className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/45 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {isRegenerating ? 'Regenerating...' : label}
-                      </button>
-                    );
-                  })}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => regenerateSection('image')}
+                    disabled={Boolean(regeneratingTarget) || loading}
+                    title="Regenerate the image with AI"
+                    className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/45 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {regeneratingTarget === 'image' ? (
+                      <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
+                    ) : (
+                      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                    )}
+                    {regeneratingTarget === 'image' ? 'Regenerating...' : 'Regenerate Image'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => regenerateSection('all')}
+                    disabled={Boolean(regeneratingTarget) || loading}
+                    title="Regenerate all flyer content with AI"
+                    className="flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs font-semibold text-violet-200 transition hover:border-violet-400/50 hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {regeneratingTarget === 'all' ? (
+                      <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
+                    ) : (
+                      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                    )}
+                    {regeneratingTarget === 'all' ? 'Regenerating...' : 'Regenerate Full Design'}
+                  </button>
                 </div>
               </div>
 
@@ -3085,6 +3289,16 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             </div>
           </div>
 
+          <CampaignGenerator
+            data={{
+              ...data,
+              imageUrl: finalImageSrc || data.imageUrl,
+              generatedImage: finalImageSrc || data.generatedImage,
+              finalImageSrc,
+            }}
+            brandKit={activeBrandKit}
+          />
+
           {/* Export Panel */}
           <div className="rounded-2xl border border-amber-200/10 bg-[linear-gradient(135deg,rgba(15,23,42,0.64),rgba(69,26,3,0.22))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">X</span> Export Options</h3>
@@ -3124,7 +3338,31 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         {/* Preview Panel */}
         <div className="xl:sticky xl:top-4">
           <div className="rounded-2xl border border-white/10 bg-[linear-gradient(145deg,rgba(15,23,42,0.72),rgba(17,24,39,0.54))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
-            <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-cyan-300/10 text-xs text-cyan-100">P</span> Live Preview</h3>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-cyan-300/10 text-xs text-cyan-100">P</span> Live Preview</h3>
+              <button
+                type="button"
+                onClick={() => { setCanvasMode((m) => !m); if (canvasMode) setCanvasSelectedEl(null); }}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  canvasMode
+                    ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.2)]'
+                    : 'border-white/15 bg-white/8 text-slate-300 hover:bg-white/[0.12] hover:text-white'
+                }`}
+                title={canvasMode ? 'Exit canvas editing mode' : 'Enter canvas editing mode'}
+              >
+                {canvasMode ? (
+                  <>
+                    <svg viewBox="0 0 14 14" fill="none" className="h-3 w-3"><path d="M2 7l4 4 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                    Done
+                  </>
+                ) : (
+                  <>
+                    <svg viewBox="0 0 14 14" fill="none" className="h-3 w-3"><path d="M9.5 2.5l2 2L4 12H2v-2L9.5 2.5zM8 4l2 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                    Canvas Edit
+                  </>
+                )}
+              </button>
+            </div>
             <input
               ref={imageUploadRef}
               type="file"
@@ -3133,16 +3371,42 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               className="hidden"
             />
             <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+              <div className="relative">
+                {canvasMode && canvasSelectedEl && (
+                  <CanvasToolbar
+                    selectedElement={canvasSelectedEl}
+                    canvasStyles={activeCanvasStyles}
+                    imageHeightScale={preferences.imageHeightScale}
+                    onTextStyleChange={updateCanvasStyle}
+                    onImageHeightChange={(s: number) => updatePreferences('imageHeightScale', s)}
+                    onRegenerateImage={() => regenerateSection('image')}
+                    onReplaceImage={openImageUpload}
+                    flyerRef={flyerRef}
+                    isRegenerating={regeneratingTarget === 'image'}
+                    hasImage={hasImage}
+                  />
+                )}
               <div
                 id="flyerRef"
                 ref={flyerRef}
+                data-canvas-mode={canvasMode ? '' : undefined}
                 data-image-src-missing={!loading && Boolean(data.imagePrompt) && !isImportDesign && !finalImageSrc ? 'true' : undefined}
                 className="flyer-card relative mx-auto overflow-hidden rounded-2xl bg-white shadow-[0_22px_65px_rgba(15,23,42,0.32)]"
                 onClickCapture={(event) => {
                   const target = event.target as HTMLElement;
                   if (target.closest('input, textarea, button, [data-resize-handle]')) return;
                   if (target.closest('.flyer-image-area')) {
+                    if (canvasMode) { event.stopPropagation(); setCanvasSelectedEl('image'); return; }
                     openImageUpload();
+                    return;
+                  }
+                  if (canvasMode) {
+                    const dragId = (target.closest('[data-drag-id]') as HTMLElement | null)?.dataset.dragId;
+                    if (dragId === 'headline' || dragId === 'details' || dragId === 'cta') {
+                      setCanvasSelectedEl(dragId as CanvasElementType);
+                    } else if (!target.closest('[data-drag-id]')) {
+                      setCanvasSelectedEl(null);
+                    }
                   }
                 }}
                 style={{
@@ -3155,11 +3419,12 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   ...typographyVars,
                 }}
               >
-                <style>{`${flyerLayoutStyles} ${imageSafeAreaStyles} .flyer-card .flyer-image-area { cursor: pointer; height: ${previewImageSectionHeight}; min-height: ${previewImageSectionHeight}; max-height: ${previewImageSectionHeight}; flex: 0 0 ${previewImageSectionHeight}; } .flyer-card .flyer-image-area img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: contain; opacity: 1; visibility: visible; position: relative; z-index: 1; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image failed to load"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "No image source resolved"; }`}</style>
+                <style>{`${flyerLayoutStyles} ${imageSafeAreaStyles} ${canvasOverrideCSS} ${canvasSelectionCSS} .flyer-card .flyer-image-area { cursor: pointer; height: ${previewImageSectionHeight}; min-height: ${previewImageSectionHeight}; max-height: ${previewImageSectionHeight}; flex: 0 0 ${previewImageSectionHeight}; } .flyer-card .flyer-image-area img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: contain; opacity: 1; visibility: visible; position: relative; z-index: 1; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image failed to load"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "No image source resolved"; }`}</style>
                 {!layers.image.visible && Boolean(data.importedImageUrl) && (
                   <style>{`.flyer-card .flyer-image-area img { display: none !important; }`}</style>
                 )}
                 {renderFlyerContent()}
+              </div>
               </div>
             </div>
           </div>

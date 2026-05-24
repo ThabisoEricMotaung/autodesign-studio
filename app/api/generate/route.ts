@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import type OpenAI from 'openai';
 import {
   classifyOpenAIError,
@@ -36,7 +36,8 @@ const MAX_TEXT_LENGTH = 500;
 const MAX_IMAGE_PROMPT_LENGTH = 900;
 const MAX_REQUEST_BYTES = 96 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const RATE_LIMIT_MAX_REQUESTS = 12;
+const RATE_LIMIT_MAX_REQUESTS = 6;
+const DUPLICATE_WINDOW_MS = 5000;
 const IMAGE_MODEL = 'gpt-image-1';
 const IMAGE_OUTPUT_FORMAT = 'jpeg' as const;
 const IMAGE_OUTPUT_MIME_TYPE = 'image/jpeg';
@@ -46,6 +47,13 @@ const TEXT_GENERATION_TIMEOUT_MS = 30000;
 const IMAGE_GENERATION_TIMEOUT_MS = 60000;
 const GENERATION_ATTEMPTS = 2;
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
+const recentRequestStore = new Map<string, { promptHash: string; timestamp: number }>();
+
+const hashPrompt = (str: string) => {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) { h = ((h << 5) + h) ^ str.charCodeAt(i); }
+  return (h >>> 0).toString(36);
+};
 
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
@@ -222,6 +230,15 @@ const isRateLimited = (request: NextRequest) => {
   return false;
 };
 
+const isDuplicateRequest = (request: NextRequest, promptHash: string): boolean => {
+  const clientKey = getClientKey(request);
+  const now = Date.now();
+  const recent = recentRequestStore.get(clientKey);
+  if (recent && recent.promptHash === promptHash && (now - recent.timestamp) < DUPLICATE_WINDOW_MS) return true;
+  recentRequestStore.set(clientKey, { promptHash, timestamp: now });
+  return false;
+};
+
 const generateImageUrlOnce = async (openai: OpenAI, imagePrompt: string) => {
   console.log('OpenAI image generation request', JSON.stringify({
     model: IMAGE_MODEL,
@@ -382,7 +399,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (isRateLimited(request)) {
-      return jsonError('Too many generation requests. Please try again shortly.', 429);
+      console.warn('Generation rate limited', { clientKey: getClientKey(request) });
+      return NextResponse.json(
+        { error: "We're receiving many generation requests right now. Please wait a moment and try again." },
+        { status: 429, headers: { 'Retry-After': '60' } },
+      );
     }
 
     const contentLength = Number(request.headers.get('content-length') || 0);
@@ -412,6 +433,14 @@ export async function POST(request: NextRequest) {
 
     if (!prompt || !type) {
       return jsonError('Prompt and type are required.', 400);
+    }
+
+    if (isDuplicateRequest(request, hashPrompt(prompt + type))) {
+      console.warn('Duplicate generation request blocked', { clientKey: getClientKey(request) });
+      return NextResponse.json(
+        { error: "We're receiving many generation requests right now. Please wait a moment and try again." },
+        { status: 429, headers: { 'Retry-After': '5' } },
+      );
     }
 
     if (!designTypes.has(type)) {

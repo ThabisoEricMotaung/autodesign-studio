@@ -1,0 +1,56 @@
+// lib/projects.ts
+//
+// Placeholder storage layer for saved projects. Each function body
+// has a TODO showing where to swap in a real database call.
+//
+// Supabase:  supabase.from('projects').select().eq('user_email', email)
+// Firebase:  getDocs(query(collection(db, 'projects'), where('userEmail', '==', email)))
+// Postgres:  db.query('SELECT * FROM projects WHERE user_email = $1', [email])
+//
+// Passwords are never stored. Only safe design metadata is persisted.
+
+export interface GeneratorContext {
+  eventType?: string;
+  mood?: string;
+  visualStyle?: string;
+  colorTheme?: string;
+  prompt?: string;
+  location?: string;
+  targetAudience?: string;
+  designType?: string;
+}
+
+const STORAGE_PREFIX = 'ads_projects';
+export const MAX_PROJECTS = 20;
+
+/** Returns the localStorage key scoped to a given user. */
+export function projectsStorageKey(userEmail: string): string {
+  return `${STORAGE_PREFIX}_${userEmail.trim().toLowerCase()}`;
+}
+
+/** Load all saved projects for a user.
+ *  TODO: replace body with a database fetch. */
+export function loadProjects<T>(userEmail: string): T[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(projectsStorageKey(userEmail));
+    if (!raw) return [];
+    return (JSON.parse(raw) as T[]).slice(0, MAX_PROJECTS);
+  } catch {
+    return [];
+  }
+}
+
+/** Persist the full projects list for a user.
+ *  TODO: replace body with a database upsert. */
+export function persistProjects<T>(userEmail: string, projects: T[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(
+      projectsStorageKey(userEmail),
+      JSON.stringify((projects as T[]).slice(0, MAX_PROJECTS)),
+    );
+  } catch (err) {
+    console.error('Failed to save projects:', err);
+  }
+}
