@@ -40,20 +40,22 @@ const STORAGE_PREFIX = 'ads_brand_kits';
 const ACTIVE_KEY_PREFIX = 'ads_active_brand_kit';
 export const MAX_BRAND_KITS = 10;
 
-export function brandKitsStorageKey(userEmail: string): string {
-  return `${STORAGE_PREFIX}_${userEmail.trim().toLowerCase()}`;
+export function brandKitsStorageKey(userEmail: string, workspaceId?: string): string {
+  const base = `${STORAGE_PREFIX}_${userEmail.trim().toLowerCase()}`;
+  return workspaceId ? `${base}_ws_${workspaceId}` : base;
 }
 
-export function activeBrandKitKey(userEmail: string): string {
-  return `${ACTIVE_KEY_PREFIX}_${userEmail.trim().toLowerCase()}`;
+export function activeBrandKitKey(userEmail: string, workspaceId?: string): string {
+  const base = `${ACTIVE_KEY_PREFIX}_${userEmail.trim().toLowerCase()}`;
+  return workspaceId ? `${base}_ws_${workspaceId}` : base;
 }
 
-/** Load all saved brand kits for a user.
+/** Load all saved brand kits for a user, optionally scoped to a workspace.
  *  TODO: replace body with a database fetch. */
-export function loadBrandKits(userEmail: string): SavedBrandKit[] {
+export function loadBrandKits(userEmail: string, workspaceId?: string): SavedBrandKit[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(brandKitsStorageKey(userEmail));
+    const raw = localStorage.getItem(brandKitsStorageKey(userEmail, workspaceId));
     if (!raw) return [];
     return (JSON.parse(raw) as SavedBrandKit[]).slice(0, MAX_BRAND_KITS);
   } catch {
@@ -61,13 +63,13 @@ export function loadBrandKits(userEmail: string): SavedBrandKit[] {
   }
 }
 
-/** Persist the full brand kit list for a user.
+/** Persist the full brand kit list for a user, optionally scoped to a workspace.
  *  TODO: replace body with a database upsert. */
-export function persistBrandKits(userEmail: string, kits: SavedBrandKit[]): void {
+export function persistBrandKits(userEmail: string, kits: SavedBrandKit[], workspaceId?: string): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(
-      brandKitsStorageKey(userEmail),
+      brandKitsStorageKey(userEmail, workspaceId),
       JSON.stringify(kits.slice(0, MAX_BRAND_KITS)),
     );
   } catch (err) {
@@ -75,39 +77,39 @@ export function persistBrandKits(userEmail: string, kits: SavedBrandKit[]): void
   }
 }
 
-/** Get the active brand kit ID for a user. */
-export function getActiveBrandKitId(userEmail: string): string | null {
+/** Get the active brand kit ID for a user, optionally scoped to a workspace. */
+export function getActiveBrandKitId(userEmail: string, workspaceId?: string): string | null {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem(activeBrandKitKey(userEmail));
+  return localStorage.getItem(activeBrandKitKey(userEmail, workspaceId));
 }
 
-/** Set or clear the active brand kit ID. */
-export function setActiveBrandKitId(userEmail: string, kitId: string | null): void {
+/** Set or clear the active brand kit ID, optionally scoped to a workspace. */
+export function setActiveBrandKitId(userEmail: string, kitId: string | null, workspaceId?: string): void {
   if (typeof window === 'undefined') return;
   if (kitId) {
-    localStorage.setItem(activeBrandKitKey(userEmail), kitId);
+    localStorage.setItem(activeBrandKitKey(userEmail, workspaceId), kitId);
   } else {
-    localStorage.removeItem(activeBrandKitKey(userEmail));
+    localStorage.removeItem(activeBrandKitKey(userEmail, workspaceId));
   }
 }
 
 /** Upsert a brand kit. Returns the updated list. */
-export function upsertBrandKit(userEmail: string, kit: SavedBrandKit): SavedBrandKit[] {
-  const kits = loadBrandKits(userEmail);
+export function upsertBrandKit(userEmail: string, kit: SavedBrandKit, workspaceId?: string): SavedBrandKit[] {
+  const kits = loadBrandKits(userEmail, workspaceId);
   const idx = kits.findIndex((k) => k.id === kit.id);
   const now = new Date().toISOString();
   const updated =
     idx >= 0
       ? kits.map((k) => (k.id === kit.id ? { ...kit, updatedAt: now } : k))
       : [{ ...kit, createdAt: kit.createdAt || now, updatedAt: now }, ...kits];
-  persistBrandKits(userEmail, updated);
+  persistBrandKits(userEmail, updated, workspaceId);
   return updated;
 }
 
 /** Delete a brand kit by ID. Returns the updated list. */
-export function deleteBrandKit(userEmail: string, kitId: string): SavedBrandKit[] {
-  const kits = loadBrandKits(userEmail).filter((k) => k.id !== kitId);
-  persistBrandKits(userEmail, kits);
+export function deleteBrandKit(userEmail: string, kitId: string, workspaceId?: string): SavedBrandKit[] {
+  const kits = loadBrandKits(userEmail, workspaceId).filter((k) => k.id !== kitId);
+  persistBrandKits(userEmail, kits, workspaceId);
   return kits;
 }
 

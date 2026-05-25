@@ -1017,7 +1017,7 @@ function DraggableControl({
   );
 }
 
-export default function FlyerEditor({ initialData, loading, template = 'default', brandKit, onBrandKitChange, onTemplateChange, userEmail, generatorContext, projectToOpen, onSaveProject }: {
+export default function FlyerEditor({ initialData, loading, template = 'default', brandKit, onBrandKitChange, onTemplateChange, userEmail, generatorContext, projectToOpen, onSaveProject, workspaceId }: {
   initialData?: Partial<FlyerData>;
   loading?: boolean;
   template?: FlyerTemplate;
@@ -1028,6 +1028,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   generatorContext?: GeneratorContext;
   projectToOpen?: SavedProject | null;
   onSaveProject?: (project: SavedProject) => void;
+  workspaceId?: string;
 }) {
   const initialSnapshot: EditorSnapshot = {
   data: {
@@ -1196,9 +1197,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const bounded = projects.slice(0, MAX_PROJECTS);
     setSavedProjects(bounded);
     if (userEmail) {
-      persistProjectsToStorage(userEmail, bounded);
+      persistProjectsToStorage(userEmail, bounded, workspaceId);
     }
-  }, [userEmail]);
+  }, [userEmail, workspaceId]);
 
   const applyProjectSnapshot = useCallback((snapshot: EditorSnapshot) => {
     const nextPresent = normalizeSnapshot(snapshot);
@@ -1278,10 +1279,10 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       } catch { /* ignore */ }
       return;
     }
-    const loaded = loadProjectsFromStorage<SavedProject>(userEmail);
+    const loaded = loadProjectsFromStorage<SavedProject>(userEmail, workspaceId);
     if (loaded.length === 0) return;
     setSavedProjects(loaded.map((p) => ({ ...p, snapshot: normalizeSnapshot(p.snapshot) })));
-  }, [userEmail]);
+  }, [userEmail, workspaceId]);
 
   useEffect(() => {
     if (!projectToOpen) return;

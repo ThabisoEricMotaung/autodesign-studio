@@ -23,17 +23,18 @@ export interface GeneratorContext {
 const STORAGE_PREFIX = 'ads_projects';
 export const MAX_PROJECTS = 20;
 
-/** Returns the localStorage key scoped to a given user. */
-export function projectsStorageKey(userEmail: string): string {
-  return `${STORAGE_PREFIX}_${userEmail.trim().toLowerCase()}`;
+/** Returns the localStorage key for a user's projects, optionally scoped to a workspace. */
+export function projectsStorageKey(userEmail: string, workspaceId?: string): string {
+  const base = `${STORAGE_PREFIX}_${userEmail.trim().toLowerCase()}`;
+  return workspaceId ? `${base}_ws_${workspaceId}` : base;
 }
 
-/** Load all saved projects for a user.
+/** Load all saved projects for a user, optionally scoped to a workspace.
  *  TODO: replace body with a database fetch. */
-export function loadProjects<T>(userEmail: string): T[] {
+export function loadProjects<T>(userEmail: string, workspaceId?: string): T[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(projectsStorageKey(userEmail));
+    const raw = localStorage.getItem(projectsStorageKey(userEmail, workspaceId));
     if (!raw) return [];
     return (JSON.parse(raw) as T[]).slice(0, MAX_PROJECTS);
   } catch {
@@ -41,13 +42,13 @@ export function loadProjects<T>(userEmail: string): T[] {
   }
 }
 
-/** Persist the full projects list for a user.
+/** Persist the full projects list for a user, optionally scoped to a workspace.
  *  TODO: replace body with a database upsert. */
-export function persistProjects<T>(userEmail: string, projects: T[]): void {
+export function persistProjects<T>(userEmail: string, projects: T[], workspaceId?: string): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(
-      projectsStorageKey(userEmail),
+      projectsStorageKey(userEmail, workspaceId),
       JSON.stringify((projects as T[]).slice(0, MAX_PROJECTS)),
     );
   } catch (err) {

@@ -291,36 +291,38 @@ export default function BrandKitManager({
   activeBrandKitId,
   onBrandKitsChange,
   onActivate,
+  workspaceId,
 }: {
   brandKits: SavedBrandKit[];
   userEmail: string;
   activeBrandKitId: string | null;
   onBrandKitsChange: (kits: SavedBrandKit[]) => void;
   onActivate: (kit: SavedBrandKit | null) => void;
+  workspaceId?: string;
 }) {
   const [editingKit, setEditingKit] = useState<SavedBrandKit | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
   const handleSave = (kit: SavedBrandKit) => {
-    const updated = upsertBrandKit(userEmail, kit);
+    const updated = upsertBrandKit(userEmail, kit, workspaceId);
     onBrandKitsChange(updated);
     setEditingKit(null);
-    setActiveBrandKitId(userEmail, kit.id);
+    setActiveBrandKitId(userEmail, kit.id, workspaceId);
     onActivate(kit);
   };
   const handleActivate = (kit: SavedBrandKit) => {
-    setActiveBrandKitId(userEmail, kit.id);
+    setActiveBrandKitId(userEmail, kit.id, workspaceId);
     onActivate(kit);
   };
   const handleDeactivate = () => {
-    setActiveBrandKitId(userEmail, null);
+    setActiveBrandKitId(userEmail, null, workspaceId);
     onActivate(null);
   };
   const handleDelete = (kitId: string) => {
-    const updated = deleteBrandKit(userEmail, kitId);
+    const updated = deleteBrandKit(userEmail, kitId, workspaceId);
     onBrandKitsChange(updated);
     setDeleteConfirm(null);
-    if (activeBrandKitId === kitId) { setActiveBrandKitId(userEmail, null); onActivate(null); }
+    if (activeBrandKitId === kitId) { setActiveBrandKitId(userEmail, null, workspaceId); onActivate(null); }
   };
 
   const activeKit = brandKits.find((k) => k.id === activeBrandKitId) ?? null;

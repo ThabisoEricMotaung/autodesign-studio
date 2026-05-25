@@ -32,15 +32,16 @@ interface Props {
   userEmail: string;
   onOpen: (project: SavedProject) => void;
   onProjectsChange: (projects: SavedProject[]) => void;
+  workspaceId?: string;
 }
 
-export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsChange }: Props) {
+export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsChange, workspaceId }: Props) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const persist = (next: SavedProject[]) => {
-    persistProjectsToStorage(userEmail, next);
+    persistProjectsToStorage(userEmail, next, workspaceId);
     onProjectsChange(next);
   };
 
