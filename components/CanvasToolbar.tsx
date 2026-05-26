@@ -198,7 +198,7 @@ export default function CanvasToolbar({
                       Math.max(0.55, +((textStyle.sizeScale ?? 1) - 0.1).toFixed(2)),
                     )
                   }
-                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/[0.07] text-[0.6rem] font-bold text-slate-300 transition hover:bg-white/[0.14] hover:text-white active:scale-95"
+                  className="flex h-7 w-7 sm:h-6 sm:w-6 items-center justify-center rounded-lg bg-white/[0.07] text-[0.6rem] font-bold text-slate-300 transition hover:bg-white/[0.14] hover:text-white active:scale-95"
                   title="Decrease text size"
                 >
                   A-
@@ -214,7 +214,7 @@ export default function CanvasToolbar({
                       Math.min(1.9, +((textStyle.sizeScale ?? 1) + 0.1).toFixed(2)),
                     )
                   }
-                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/[0.07] text-[0.6rem] font-bold text-slate-300 transition hover:bg-white/[0.14] hover:text-white active:scale-95"
+                  className="flex h-7 w-7 sm:h-6 sm:w-6 items-center justify-center rounded-lg bg-white/[0.07] text-[0.6rem] font-bold text-slate-300 transition hover:bg-white/[0.14] hover:text-white active:scale-95"
                   title="Increase text size"
                 >
                   A+
@@ -235,7 +235,7 @@ export default function CanvasToolbar({
                         (textStyle.weight ?? '900') === opt.value ? '' : opt.value,
                       )
                     }
-                    className={`h-6 rounded-lg px-2 text-[0.6rem] transition active:scale-95 ${
+                    className={`h-7 sm:h-6 rounded-lg px-2 text-[0.6rem] transition active:scale-95 ${
                       (textStyle.weight ?? '900') === opt.value
                         ? 'bg-cyan-400/20 text-cyan-300 ring-1 ring-inset ring-cyan-400/40'
                         : 'bg-white/[0.07] text-slate-300 hover:bg-white/[0.14] hover:text-white'
@@ -262,7 +262,7 @@ export default function CanvasToolbar({
                         (textStyle.align ?? 'left') === a ? '' : a,
                       )
                     }
-                    className={`flex h-6 w-7 items-center justify-center rounded-lg transition active:scale-95 ${
+                    className={`flex h-7 w-8 sm:h-6 sm:w-7 items-center justify-center rounded-lg transition active:scale-95 ${
                       (textStyle.align ?? 'left') === a
                         ? 'bg-cyan-400/20 text-cyan-300 ring-1 ring-inset ring-cyan-400/40'
                         : 'bg-white/[0.07] text-slate-300 hover:bg-white/[0.14] hover:text-white'
@@ -289,7 +289,7 @@ export default function CanvasToolbar({
                         (textStyle.tracking ?? '0em') === opt.value ? '' : opt.value,
                       )
                     }
-                    className={`h-6 rounded-lg px-1.5 text-[0.58rem] font-mono transition active:scale-95 ${
+                    className={`h-7 sm:h-6 rounded-lg px-1.5 text-[0.58rem] font-mono transition active:scale-95 ${
                       (textStyle.tracking ?? '0em') === opt.value
                         ? 'bg-cyan-400/20 text-cyan-300 ring-1 ring-inset ring-cyan-400/40'
                         : 'bg-white/[0.07] text-slate-400 hover:bg-white/[0.14] hover:text-white'
@@ -315,7 +315,7 @@ export default function CanvasToolbar({
                         (textStyle.color ?? '') === col.value ? '' : col.value,
                       )
                     }
-                    className={`h-4 w-4 rounded-full border-[1.5px] transition hover:scale-110 active:scale-95 ${
+                    className={`h-5 w-5 sm:h-4 sm:w-4 rounded-full border-[1.5px] transition hover:scale-110 active:scale-95 ${
                       (textStyle.color ?? '') === col.value
                         ? 'border-cyan-400 shadow-[0_0_0_2px_rgba(34,211,238,0.35)]'
                         : 'border-white/20 hover:border-white/50'
@@ -339,7 +339,7 @@ export default function CanvasToolbar({
                       onTextStyleChange(el, 'tracking', '');
                       onTextStyleChange(el, 'sizeScale', 1);
                     }}
-                    className="h-6 rounded-lg bg-white/[0.07] px-2 text-[0.6rem] text-slate-500 transition hover:bg-red-500/20 hover:text-red-300 active:scale-95"
+                    className="h-7 sm:h-6 rounded-lg bg-white/[0.07] px-2 text-[0.6rem] text-slate-500 transition hover:bg-red-500/20 hover:text-red-300 active:scale-95"
                     title="Reset all styles for this element"
                   >
                     Reset
@@ -356,7 +356,7 @@ export default function CanvasToolbar({
                 <span className="text-[0.58rem] text-slate-500">Height</span>
                 <button
                   onClick={() => onImageHeightChange(Math.max(0.4, +((imageHeightScale - 0.05).toFixed(2))))}
-                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/[0.07] text-slate-300 transition hover:bg-white/[0.14] hover:text-white active:scale-95"
+                  className="flex h-7 w-7 sm:h-6 sm:w-6 items-center justify-center rounded-lg bg-white/[0.07] text-slate-300 transition hover:bg-white/[0.14] hover:text-white active:scale-95"
                   title="Reduce image area"
                 >
                   <svg viewBox="0 0 12 12" fill="none" className="h-2.5 w-2.5">
@@ -368,7 +368,7 @@ export default function CanvasToolbar({
                 </span>
                 <button
                   onClick={() => onImageHeightChange(Math.min(1.65, +((imageHeightScale + 0.05).toFixed(2))))}
-                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/[0.07] text-slate-300 transition hover:bg-white/[0.14] hover:text-white active:scale-95"
+                  className="flex h-7 w-7 sm:h-6 sm:w-6 items-center justify-center rounded-lg bg-white/[0.07] text-slate-300 transition hover:bg-white/[0.14] hover:text-white active:scale-95"
                   title="Expand image area"
                 >
                   <svg viewBox="0 0 12 12" fill="none" className="h-2.5 w-2.5">

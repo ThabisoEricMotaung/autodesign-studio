@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import OpenAI from 'openai';
 
 export const OPENAI_API_KEY_ENV = 'OPENAI_API_KEY';
+export const OPENAI_TEMPORARILY_UNAVAILABLE = 'Generation is temporarily unavailable. Please try again shortly.';
 
 type OpenAIErrorDetails = {
   name?: unknown;
@@ -28,8 +29,10 @@ export const getErrorMessage = (error: unknown) => {
   return String(error);
 };
 
+export const getOpenAIApiKey = () => process.env[OPENAI_API_KEY_ENV]?.trim() || '';
+
 export const getOpenAIKeyDiagnostics = () => {
-  const key = process.env.OPENAI_API_KEY?.trim();
+  const key = getOpenAIApiKey();
   return {
     envName: OPENAI_API_KEY_ENV,
     exists: Boolean(key),
@@ -42,7 +45,7 @@ export const getOpenAIKeyDiagnostics = () => {
 };
 
 export const logOpenAIRuntimeConfig = (route: string) => {
-  console.info(`[${route}] OpenAI runtime config`, getOpenAIKeyDiagnostics());
+  console.info(`[${route}] OpenAI runtime config ${JSON.stringify(getOpenAIKeyDiagnostics())}`);
 };
 
 export const getOpenAIErrorDetails = (error: unknown): OpenAIErrorDetails => {
@@ -77,8 +80,8 @@ export const classifyOpenAIError = (error: unknown) => {
   if (status === 401 || code === 'invalid_api_key' || lowerMessage.includes('incorrect api key')) {
     return {
       code: 'OPENAI_INVALID_API_KEY',
-      status: 401,
-      message: 'Server configuration issue detected: the OpenAI API key configured on this deployment is invalid.',
+      status: 503,
+      message: OPENAI_TEMPORARILY_UNAVAILABLE,
       serverConfigurationIssue: true,
     };
   }
@@ -96,7 +99,7 @@ export const classifyOpenAIError = (error: unknown) => {
     return {
       code: 'OPENAI_TIMEOUT',
       status: 504,
-      message,
+      message: 'Generation took too long. Please try again.',
       serverConfigurationIssue: false,
     };
   }
@@ -129,7 +132,7 @@ export const classifyOpenAIError = (error: unknown) => {
   return {
     code: 'OPENAI_GENERATION_ERROR',
     status: status >= 400 ? status : 500,
-    message: message || 'OpenAI generation failed. Please try again.',
+    message: 'Generation failed. Please try again.',
     serverConfigurationIssue: false,
   };
 };
@@ -144,17 +147,21 @@ export const openAIJsonError = (
 export const validateOpenAIConfig = (route: string) => {
   logOpenAIRuntimeConfig(route);
 
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  const apiKey = getOpenAIApiKey();
   if (!apiKey) {
-    const message = process.env.VERCEL_ENV === 'production'
-      ? 'Server configuration issue detected: OPENAI_API_KEY is missing from the Vercel Production environment. Add it in Vercel Project Settings > Environment Variables, enable Production, then redeploy.'
-      : 'Server configuration issue detected: OPENAI_API_KEY is missing on the server.';
+    const diagnostics = getOpenAIKeyDiagnostics();
+    const guidance = process.env.VERCEL_ENV === 'production'
+      ? 'Add OPENAI_API_KEY in Vercel Project Settings > Environment Variables for Production, then redeploy.'
+      : 'Add OPENAI_API_KEY to .env.local and restart npm run dev.';
 
-    console.error(`[${route}] Missing OpenAI API key`, getOpenAIKeyDiagnostics());
+    console.error(`[${route}] Missing ${OPENAI_API_KEY_ENV} on the server ${JSON.stringify({
+      diagnostics,
+      guidance,
+    })}`);
 
     return {
       ok: false as const,
-      response: openAIJsonError(message, 500, 'OPENAI_API_KEY_MISSING', true),
+      response: openAIJsonError(OPENAI_TEMPORARILY_UNAVAILABLE, 503, 'OPENAI_API_KEY_MISSING', true),
     };
   }
 

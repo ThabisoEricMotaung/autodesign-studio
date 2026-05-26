@@ -1,5 +1,11 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
-import { validateOpenAIConfig, getErrorMessage } from '@/lib/openaiServer';
+import {
+  classifyOpenAIError,
+  getErrorMessage,
+  getOpenAIErrorDetails,
+  openAIJsonError,
+  validateOpenAIConfig,
+} from '@/lib/openaiServer';
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 4;
@@ -24,6 +30,7 @@ type CalendarRequestBody = {
   campaignType?: unknown;
   duration?: unknown;
   startDate?: unknown;
+  endDate?: unknown;
   brandKit?: unknown;
 };
 
@@ -31,6 +38,13 @@ function addDays(dateStr: string, days: number): string {
   const d = new Date(dateStr + 'T00:00:00');
   d.setDate(d.getDate() + days);
   return d.toISOString().split('T')[0];
+}
+
+function inclusiveDaysBetween(startDate: string, endDate: string): number {
+  const start = new Date(startDate + 'T00:00:00').getTime();
+  const end = new Date(endDate + 'T00:00:00').getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
+  return Math.round((end - start) / 86400000) + 1;
 }
 
 export async function POST(request: NextRequest) {
@@ -61,8 +75,13 @@ export async function POST(request: NextRequest) {
   const industry = typeof body.industry === 'string' ? body.industry.trim() : 'general';
   const campaignGoal = typeof body.campaignGoal === 'string' ? body.campaignGoal.trim() : 'brand-awareness';
   const campaignType = typeof body.campaignType === 'string' ? body.campaignType.trim() : 'recurring';
-  const durationRaw = typeof body.duration === 'string' ? parseInt(body.duration, 10) : 14;
+  const durationRaw = typeof body.duration === 'number'
+    ? body.duration
+    : typeof body.duration === 'string'
+      ? parseInt(body.duration, 10)
+      : 14;
   const startDateRaw = typeof body.startDate === 'string' ? body.startDate : new Date().toISOString().split('T')[0];
+  const endDateRaw = typeof body.endDate === 'string' ? body.endDate : '';
   const bk = (body.brandKit && typeof body.brandKit === 'object' ? body.brandKit : {}) as BrandKitInput;
 
   if (!businessDescription || businessDescription.length < 10) {
@@ -72,14 +91,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (![7, 14, 30].includes(durationRaw)) {
-    return NextResponse.json({ error: 'Duration must be 7, 14, or 30 days' }, { status: 400 });
+  const startDate = startDateRaw.match(/^\d{4}-\d{2}-\d{2}$/) ? startDateRaw : new Date().toISOString().split('T')[0];
+  const requestedDuration = Number.isFinite(durationRaw) ? Math.round(durationRaw) : 14;
+  const fallbackEndDate = addDays(startDate, Math.max(1, requestedDuration) - 1);
+  const endDate = endDateRaw.match(/^\d{4}-\d{2}-\d{2}$/) ? endDateRaw : fallbackEndDate;
+  const duration = inclusiveDaysBetween(startDate, endDate);
+
+  if (duration < 1) {
+    return NextResponse.json({ error: 'End date must be on or after start date' }, { status: 400 });
   }
 
-  const startDate = startDateRaw.match(/^\d{4}-\d{2}-\d{2}$/) ? startDateRaw : new Date().toISOString().split('T')[0];
-  const endDate = addDays(startDate, durationRaw - 1);
+  if (duration > 90) {
+    return NextResponse.json({ error: 'Calendar range cannot exceed 90 days' }, { status: 400 });
+  }
 
-  const totalPosts = durationRaw === 7 ? 10 : durationRaw === 14 ? 16 : 26;
+  const totalPosts = duration <= 7 ? 10 : duration <= 14 ? 16 : duration <= 30 ? 26 : Math.min(40, Math.ceil(duration * 0.8));
 
   const brandContext = bk.businessName || bk.industry || bk.tone
     ? `\nBrand Kit: name="${bk.businessName || ''}", industry="${bk.industry || industry}", tone="${bk.tone || 'professional'}", visualStyle="${bk.visualStyle || 'modern'}", primaryColor="${bk.primaryColor || '#0891b2'}", accentColor="${bk.accentColor || '#00d9ff'}"`
@@ -87,7 +113,7 @@ export async function POST(request: NextRequest) {
 
   const systemPrompt = `You are an expert social media marketing strategist specialising in South African and emerging market businesses. You generate highly creative, strategically sequenced content calendars. Respond ONLY with valid JSON — no markdown, no explanation.${brandContext}`;
 
-  const userPrompt = `Generate a ${durationRaw}-day content calendar (${startDate} to ${endDate}).
+  const userPrompt = `Generate a ${duration}-day content calendar (${startDate} to ${endDate}).
 
 Business: ${businessDescription.slice(0, MAX_DESC_LENGTH)}
 Industry: ${industry}
@@ -198,7 +224,7 @@ Return this exact JSON structure:
       ? calendar.phases.filter((p): p is string => typeof p === 'string').map((s) => s.replace(/^Phase \d+:\s*/i, '').trim())
       : ['Awareness', 'Engagement', 'Conversion'];
     const phaseWeights = [0.3, 0.4, 0.3];
-    const totalDays = durationRaw;
+    const totalDays = duration;
     let dayOffset = 0;
     const phases = phaseNames.map((name, i) => {
       const pct = phaseWeights[i] ?? 1 / phaseNames.length;
@@ -225,14 +251,16 @@ Return this exact JSON structure:
       endDate,
       industry,
       goal: campaignGoal,
-      duration: durationRaw,
+      duration,
       items,
     });
   } catch (error) {
-    console.error('[calendar] Generation error:', error);
-    return NextResponse.json(
-      { error: getErrorMessage(error) || 'Calendar generation failed. Please try again.' },
-      { status: 500 },
-    );
+    const classified = classifyOpenAIError(error);
+    console.error('[calendar] Generation error:', {
+      message: getErrorMessage(error),
+      classified,
+      details: getOpenAIErrorDetails(error),
+    });
+    return openAIJsonError(classified.message, classified.status, classified.code, classified.serverConfigurationIssue);
   }
 }

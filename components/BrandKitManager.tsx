@@ -103,13 +103,13 @@ function BrandKitCard({ kit, isActive, onActivate, onEdit, onDelete }: {
   }, [showMenu]);
   return (
     <div
-      className={"group relative flex w-36 flex-shrink-0 cursor-pointer flex-col rounded-2xl border p-3.5 transition-all duration-200 " + (isActive ? 'border-cyan-400/60 bg-gradient-to-b from-cyan-400/[0.1] to-blue-500/[0.08]' : 'border-white/[0.1] bg-white/[0.04] hover:border-white/20')}
+      className={"group relative flex w-36 flex-shrink-0 cursor-pointer flex-col rounded-2xl border p-3.5 transition-all duration-200 backdrop-blur-xl " + (isActive ? 'brand-kit-card-active' : 'border-white/[0.09] bg-white/[0.04] hover:border-white/[0.16] hover:bg-white/[0.07] hover:shadow-[0_12px_32px_rgba(2,6,23,0.35)]')}
       onClick={onActivate}
     >
       {isActive && (
-        <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 rounded-full bg-cyan-400 px-2 py-0.5 text-[0.5rem] font-bold uppercase tracking-widest text-slate-950">Active</span>
+        <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-cyan-400 to-blue-400 px-2 py-0.5 text-[0.5rem] font-bold uppercase tracking-widest text-slate-950 shadow-[0_4px_10px_rgba(56,189,248,0.30)]">Active</span>
       )}
-      <div className="mx-auto mb-2.5 flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.07]">
+      <div className="mx-auto mb-2.5 flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-gradient-to-br from-white/[0.08] to-white/[0.04]">
         {kit.logoUrl ? (
           <img src={kit.logoUrl} alt={label} className="h-full w-full object-contain" />
         ) : (
@@ -119,7 +119,7 @@ function BrandKitCard({ kit, isActive, onActivate, onEdit, onDelete }: {
       <p className="mb-2 truncate text-center text-xs font-semibold text-white" title={label}>{label}</p>
       <div className="flex items-center justify-center gap-1 mb-2">
         {[kit.primaryColor, kit.secondaryColor, kit.accentColor].map((c, i) => (
-          <div key={i} className="h-3.5 w-3.5 rounded-full border border-white/20" style={{ backgroundColor: c }} />
+          <div key={i} className="h-4 w-4 rounded-full border border-white/15 shadow-[0_2px_6px_rgba(0,0,0,0.4)]" style={{ backgroundColor: c }} />
         ))}
       </div>
       <p className="text-center text-[0.55rem] uppercase tracking-widest text-slate-500">{kit.fontStyle}</p>
@@ -133,7 +133,7 @@ function BrandKitCard({ kit, isActive, onActivate, onEdit, onDelete }: {
         </svg>
       </button>
       {showMenu && (
-        <div className="absolute right-0 top-8 z-30 min-w-[120px] overflow-hidden rounded-xl border border-white/[0.12] bg-slate-900 shadow-xl backdrop-blur-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="absolute right-0 top-8 z-30 min-w-[120px] overflow-hidden rounded-xl border border-white/[0.10] bg-slate-900/95 shadow-[0_16px_40px_rgba(2,6,23,0.55)] backdrop-blur-3xl" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => { setShowMenu(false); onEdit(); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-slate-300 hover:bg-white/[0.07] hover:text-white">
             Edit Kit
           </button>
@@ -180,12 +180,13 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
   const isNew = !initial.businessName;
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed inset-x-4 top-[5vh] z-50 mx-auto max-w-xl overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl"
+      <div className="app-modal-backdrop" onClick={onClose} />
+      <div className="app-modal-shell">
+      <div className="app-modal-panel w-full max-w-xl overflow-hidden rounded-2xl"
         style={{ maxHeight: '90vh', overflowY: 'auto' }}>
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-slate-900/80 backdrop-blur-md px-5 py-4">
+        <div className="app-modal-header sticky top-0 z-10 flex items-center justify-between border-b px-5 py-4">
           <h2 className="text-base font-semibold text-white">{isNew ? 'New Brand Kit' : 'Edit Brand Kit'}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white">
             <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5"><path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
           </button>
         </div>
@@ -193,13 +194,13 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
           <div>
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">Brand Name *</label>
             <input value={kit.businessName} onChange={(e) => set('businessName', e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30"
+              className="input-cinema w-full rounded-xl px-3 py-2.5 text-sm"
               placeholder="e.g. Acme Corp" maxLength={60} />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">Tagline</label>
             <input value={kit.tagline ?? ''} onChange={(e) => set('tagline', e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500/50"
+              className="app-field w-full rounded-xl px-3 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:border-cyan-500/50"
               placeholder="Your brand in one line" maxLength={80} />
           </div>
           <div>
@@ -230,7 +231,7 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">Typography</label>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
               {FONT_OPTIONS.map((f) => (
                 <button key={f.value} onClick={() => set('fontStyle', f.value)}
                   className={"flex flex-col items-center gap-1.5 rounded-xl border p-2.5 transition-all " + (kit.fontStyle === f.value ? 'border-cyan-500/60 bg-cyan-500/10 text-cyan-400' : 'border-white/10 bg-white/[0.04] text-slate-400 hover:border-white/20')}>
@@ -242,7 +243,7 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">Brand Tone</label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {TONE_OPTIONS.map((t) => (
                 <button key={t.value} onClick={() => set('tone', t.value as BrandTone)}
                   className={"flex flex-col gap-0.5 rounded-xl border p-2.5 text-left transition-all " + (kit.tone === t.value ? 'border-cyan-500/60 bg-cyan-500/10 text-cyan-400' : 'border-white/10 bg-white/[0.04] text-slate-400 hover:border-white/20')}>
@@ -254,7 +255,7 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">Visual Style</label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {VISUAL_STYLE_OPTIONS.map((s) => (
                 <button key={s.value} onClick={() => set('visualStyle', s.value as BrandVisualStyle)}
                   className={"flex flex-col gap-0.5 rounded-xl border p-2.5 text-left transition-all " + (kit.visualStyle === s.value ? 'border-violet-500/60 bg-violet-500/10 text-violet-400' : 'border-white/10 bg-white/[0.04] text-slate-400 hover:border-white/20')}>
@@ -267,18 +268,19 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
           <div>
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">Industry</label>
             <input value={kit.industry ?? ''} onChange={(e) => set('industry', e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500/50"
+              className="app-field w-full rounded-xl px-3 py-2.5 text-sm placeholder-slate-500 focus:outline-none focus:border-cyan-500/50"
               placeholder="e.g. Fashion, Tech, Food & Beverage" maxLength={60} />
           </div>
           {error && <p className="text-sm text-red-400">{error}</p>}
         </div>
-        <div className="sticky bottom-0 flex gap-3 border-t border-white/10 bg-slate-900/90 backdrop-blur-md px-5 py-4">
+        <div className="app-modal-footer sticky bottom-0 flex gap-3 border-t px-5 py-4">
           <button onClick={onClose} className="flex-1 rounded-xl border border-white/10 py-2.5 text-sm text-slate-300 hover:bg-white/10 transition-colors">Cancel</button>
           <button onClick={handleSave} disabled={saving || !kit.businessName.trim()}
             className="flex-1 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-90 disabled:opacity-50 transition-all">
             {saving ? 'Saving...' : (isNew ? 'Create Kit' : 'Save Changes')}
           </button>
         </div>
+      </div>
       </div>
     </>
   );
@@ -389,16 +391,19 @@ export default function BrandKitManager({
         </div>
       )}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={() => setDeleteConfirm(null)}>
-          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-80 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h4 className="text-base font-semibold text-white mb-2">Delete Brand Kit?</h4>
-            <p className="text-sm text-zinc-400 mb-5">This cannot be undone. The kit will be removed from all future designs.</p>
-            <div className="flex gap-3">
-              <button onClick={() => setDeleteConfirm(null)} className="flex-1 px-4 py-2 rounded-lg border border-zinc-600 text-zinc-300 text-sm hover:bg-zinc-800 transition-colors">Cancel</button>
-              <button onClick={() => handleDelete(deleteConfirm)} className="flex-1 px-4 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 text-sm hover:bg-red-500/30 transition-colors font-medium">Delete</button>
+        <>
+          <div className="app-modal-backdrop" onClick={() => setDeleteConfirm(null)} />
+          <div className="app-modal-shell">
+            <div className="app-modal-panel w-80 rounded-2xl p-6" onClick={(e) => e.stopPropagation()}>
+              <h4 className="text-base font-semibold text-white mb-2">Delete Brand Kit?</h4>
+              <p className="text-sm text-zinc-400 mb-5">This cannot be undone. The kit will be removed from all future designs.</p>
+              <div className="flex gap-3">
+                <button onClick={() => setDeleteConfirm(null)} className="flex-1 px-4 py-2 rounded-lg border border-zinc-600 text-zinc-300 text-sm hover:bg-zinc-800 transition-colors">Cancel</button>
+                <button onClick={() => handleDelete(deleteConfirm)} className="flex-1 px-4 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 text-sm hover:bg-red-500/30 transition-colors font-medium">Delete</button>
+              </div>
             </div>
           </div>
-        </div>
+        </>
       )}
       {editingKit && (
         <BrandKitEditor kit={editingKit} onSave={handleSave} onClose={() => setEditingKit(null)} />

@@ -166,7 +166,8 @@ type ApiErrorResponse = {
   serverConfigurationIssue?: boolean;
 };
 
-const SERVER_CONFIG_TOAST = 'Server configuration issue detected';
+const GENERATION_TEMPORARILY_UNAVAILABLE = 'Generation is temporarily unavailable. Please try again shortly.';
+const SERVER_CONFIG_TOAST = GENERATION_TEMPORARILY_UNAVAILABLE;
 
 const EXPORT_FORMATS: Record<ExportFormat, ExportFormatConfig> = {
   'instagram-portrait': {
@@ -198,6 +199,8 @@ const EXPORT_FORMATS: Record<ExportFormat, ExportFormatConfig> = {
     previewHeight: 351,
   },
 };
+
+const EXPORT_SAFE_BACKGROUND = '#f8fafc';
 
 const FONT_STYLES: Record<string, string> = {
   modern: 'var(--font-geist-sans), Inter, Arial, Helvetica, sans-serif',
@@ -1059,6 +1062,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const [editingField, setEditingField] = useState<keyof FlyerData | null>(null);
   const [contentWarnings, setContentWarnings] = useState<ContentWarning[]>([]);
   const [regeneratingTarget, setRegeneratingTarget] = useState<RegenerationTarget | null>(null);
+  const [exportFormatMenuOpen, setExportFormatMenuOpen] = useState(false);
   const [enhancingAction, setEnhancingAction] = useState<EnhancementAction | null>(null);
   const [enhancementSuggestions, setEnhancementSuggestions] = useState<EnhancementSuggestion[]>([]);
   const [toastMessage, setToastMessage] = useState('');
@@ -1091,6 +1095,10 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const timeout = window.setTimeout(() => setToastMessage(''), 6000);
     return () => window.clearTimeout(timeout);
   }, [toastMessage]);
+
+  const showInlineError = useCallback((message: string) => {
+    setToastMessage(message);
+  }, []);
 
   useEffect(() => {
     if (!canvasMode) return;
@@ -1508,7 +1516,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
   const getExportCaptureOptions = (size: { width: number; height: number }, pixelRatio: number) => ({
     cacheBust: true,
-    backgroundColor: '#ffffff',
+    backgroundColor: EXPORT_SAFE_BACKGROUND,
     width: size.width,
     height: size.height,
     canvasWidth: size.width,
@@ -1710,13 +1718,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const file = event.target.files?.[0];
     if (file) {
       if (!SAFE_LOGO_TYPES.has(file.type)) {
-        alert('Please upload a PNG, JPEG, WEBP, or GIF logo.');
+      showInlineError('Please upload a PNG, JPEG, WEBP, or GIF logo.');
         event.target.value = '';
         return;
       }
 
       if (file.size > MAX_LOGO_FILE_SIZE) {
-        alert('Logo file is too large. Please upload an image under 2 MB.');
+      showInlineError('Logo file is too large. Please upload an image under 2 MB.');
         event.target.value = '';
         return;
       }
@@ -1726,14 +1734,14 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       reader.onload = (e) => {
         const result = e.target?.result as string;
         if (!SAFE_LOGO_TYPES.has(result.match(/^data:([^;]+);/)?.[1] || '')) {
-          alert('Logo upload could not be validated. Please try another image.');
+          showInlineError('Logo upload could not be validated. Please try another image.');
           return;
         }
         const nextBrandKit = { ...presentRef.current.brandKit, logoUrl: result };
         commitHistory(previousSnapshot, createSnapshot({ brandKit: nextBrandKit }));
       };
       reader.onerror = () => {
-        alert('Logo upload failed. Please try another image.');
+        showInlineError('Logo upload failed. Please try another image.');
       };
       reader.readAsDataURL(file);
     }
@@ -1744,13 +1752,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     if (!file) return;
 
     if (!SAFE_DESIGN_IMAGE_TYPES.has(file.type)) {
-      alert('Please upload a PNG, JPG, JPEG, or WebP image.');
+      showInlineError('Please upload a PNG, JPG, JPEG, or WebP image.');
       event.target.value = '';
       return;
     }
 
     if (file.size > MAX_DESIGN_IMAGE_FILE_SIZE) {
-      alert('Image file is too large. Please upload an image under 8 MB.');
+      showInlineError('Image file is too large. Please upload an image under 8 MB.');
       event.target.value = '';
       return;
     }
@@ -1760,7 +1768,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     reader.onload = (e) => {
       const result = e.target?.result as string;
       if (!SAFE_DESIGN_IMAGE_TYPES.has(result.match(/^data:([^;]+);/)?.[1] || '')) {
-        alert('Image upload could not be validated. Please try another image.');
+        showInlineError('Image upload could not be validated. Please try another image.');
         event.target.value = '';
         return;
       }
@@ -1773,7 +1781,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       event.target.value = '';
     };
     reader.onerror = () => {
-      alert('Image upload failed. Please try again.');
+      showInlineError('Image upload failed. Please try again.');
       event.target.value = '';
     };
     reader.readAsDataURL(file);
@@ -1789,13 +1797,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     if (!file) return;
 
     if (!SAFE_DESIGN_IMAGE_TYPES.has(file.type)) {
-      alert('Please upload a PNG, JPEG, WEBP, or JPG image.');
+      showInlineError('Please upload a PNG, JPEG, WEBP, or JPG image.');
       event.target.value = '';
       return;
     }
 
     if (file.size > MAX_DESIGN_IMAGE_FILE_SIZE) {
-      alert('Image file is too large. Please upload an image under 8 MB.');
+      showInlineError('Image file is too large. Please upload an image under 8 MB.');
       event.target.value = '';
       return;
     }
@@ -1805,7 +1813,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     reader.onload = (e) => {
       const result = e.target?.result as string;
       if (!SAFE_DESIGN_IMAGE_TYPES.has(result.match(/^data:([^;]+);/)?.[1] || '')) {
-        alert('Image upload could not be validated. Please try another image.');
+        showInlineError('Image upload could not be validated. Please try another image.');
         event.target.value = '';
         return;
       }
@@ -1818,7 +1826,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       event.target.value = '';
     };
     reader.onerror = () => {
-      alert('Image upload failed. Please try again.');
+      showInlineError('Image upload failed. Please try again.');
       event.target.value = '';
     };
     reader.readAsDataURL(file);
@@ -1940,10 +1948,11 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
       const suggestionData = await response.json();
       if (!response.ok || suggestionData.error) {
-        if (isServerConfigurationIssue(suggestionData)) {
+        const isConfigIssue = isServerConfigurationIssue(suggestionData);
+        if (isConfigIssue) {
           setToastMessage(SERVER_CONFIG_TOAST);
         }
-        alert(suggestionData?.error || 'Failed to create enhancement suggestion.');
+        showInlineError(isConfigIssue ? GENERATION_TEMPORARILY_UNAVAILABLE : suggestionData?.error || 'Failed to create enhancement suggestion.');
         return;
       }
 
@@ -1962,11 +1971,11 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       setEnhancementSuggestions((current) => [suggestion, ...current].slice(0, 5));
     } catch (error) {
       console.error('Enhancement request failed:', error);
-      alert('Failed to create enhancement suggestion. Please try again.');
+      showInlineError('Failed to create enhancement suggestion. Please try again.');
     } finally {
       setEnhancingAction(null);
     }
-  }, []);
+  }, [showInlineError]);
 
   const dismissEnhancementSuggestion = useCallback((suggestionId: string) => {
     setEnhancementSuggestions((current) => current.filter((suggestion) => suggestion.id !== suggestionId));
@@ -2054,7 +2063,10 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           template: currentSnapshot.template,
           imagePrompt: currentSnapshot.data.imagePrompt,
           currentDesign: {
-            ...currentSnapshot.data,
+            header: currentSnapshot.data.header,
+            headline: currentSnapshot.data.headline,
+            details: currentSnapshot.data.details,
+            cta: currentSnapshot.data.cta,
             imagePrompt: currentSnapshot.data.imagePrompt,
             sourcePrompt: currentSnapshot.data.sourcePrompt,
           },
@@ -2071,7 +2083,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       const regeneratedData = await response.json();
       if (!response.ok || regeneratedData.error) {
         const message = regeneratedData?.error || 'Section regeneration failed';
-        if (isServerConfigurationIssue(regeneratedData)) {
+        const isConfigIssue = isServerConfigurationIssue(regeneratedData);
+        if (isConfigIssue) {
           setToastMessage(SERVER_CONFIG_TOAST);
         }
         console.error('Section regeneration failed', {
@@ -2080,7 +2093,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           message,
           response: regeneratedData,
         });
-        alert(`Failed to regenerate ${section === 'all' ? 'full design' : section}. Please try again.`);
+        showInlineError(isConfigIssue ? GENERATION_TEMPORARILY_UNAVAILABLE : `Failed to regenerate ${section === 'all' ? 'full design' : section}. Please try again.`);
         return;
       }
 
@@ -2106,7 +2119,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             response: regeneratedData,
             existingImagePreserved: Boolean(nextData.imageUrl),
           });
-          alert('Image regeneration finished without an image. Please try again.');
+          showInlineError('Image regeneration finished without an image. Please try again.');
           return;
         }
         nextData.finalImageSrc = regeneratedData.finalImageSrc || regeneratedData.imageUrl;
@@ -2122,7 +2135,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           section,
           response: regeneratedData,
         });
-        alert(`The regenerated ${section} was empty. Please try again.`);
+        showInlineError(`The regenerated ${section} was empty. Please try again.`);
         return;
       }
 
@@ -2132,11 +2145,11 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         section,
         error,
       });
-      alert(`Failed to regenerate ${section === 'all' ? 'full design' : section}. Please check your OpenAI API key and try again.`);
+      showInlineError(`Failed to regenerate ${section === 'all' ? 'full design' : section}. Please try again.`);
     } finally {
       setRegeneratingTarget(null);
     }
-  }, [commitHistory, createSnapshot]);
+  }, [commitHistory, createSnapshot, showInlineError]);
 
   useEffect(() => {
     if (!initialData) return;
@@ -2211,11 +2224,12 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const ctaSpacing = 'mt-[var(--flyer-cta-gap)] flex-none';
   const ctaPadding = 'px-[var(--flyer-cta-x)] py-[var(--flyer-cta-y)]';
   const previewImageSectionHeight = getImageSectionHeight(exportFormat, hasImage, false, data, preferences);
+  const exportFormatConfig = EXPORT_FORMATS[exportFormat];
   const exportImageSectionHeight = getImageSectionHeight(exportFormat, hasImage, true, data, preferences);
   const typographyVars = getFlyerTypographyVars(exportFormat, previewCaptureSize.width, false, data, preferences);
-  const exportTypographyVars = getFlyerTypographyVars(exportFormat, previewCaptureSize.width, false, data, preferences);
+  const exportTypographyVars = getFlyerTypographyVars(exportFormat, exportFormatConfig.width, true, data, preferences);
   const flyerLayoutStyles = `.flyer-card .flyer-text-stack { overflow: hidden; } .flyer-card [data-drag-id="cta"] { display: flex; justify-content: center; align-items: center; max-width: 100%; overflow: visible; } .flyer-card [data-drag-id="headline"] h2, .flyer-card .flyer-headline-copy { display: -webkit-box; -webkit-line-clamp: var(--flyer-headline-lines); -webkit-box-orient: vertical; overflow: hidden; } .flyer-card [data-drag-id="details"] p, .flyer-card .flyer-detail-copy { display: -webkit-box; -webkit-line-clamp: var(--flyer-detail-lines); -webkit-box-orient: vertical; overflow: hidden; } .flyer-card [data-drag-id="cta"] button, .flyer-card [data-drag-id="cta"] input, .flyer-card .flyer-cta-copy { box-sizing: border-box; display: inline-flex !important; align-items: center; justify-content: center; flex: 0 0 auto; white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; overflow: visible; text-overflow: clip; text-align: center; line-height: var(--flyer-cta-leading); width: fit-content !important; min-width: max-content; max-width: var(--flyer-cta-safe-width); padding-left: max(var(--flyer-cta-x), 0.875rem); padding-right: max(var(--flyer-cta-x), 0.875rem); } .flyer-card [data-drag-id="cta"] button > *, .flyer-card [data-drag-id="cta"] input > *, .flyer-card .flyer-cta-copy > * { white-space: nowrap !important; }`;
-  const imageSafeAreaStyles = `.flyer-card .flyer-image-area { box-sizing: border-box; padding-block: clamp(8px, 1.5cqw, 18px) !important; padding-inline: clamp(10px, 2.2cqw, 24px) !important; } .flyer-card .flyer-image-area img { border-radius: clamp(10px, 1.5cqw, 18px); object-position: center 43%; object-fit: contain; transform: none !important; }`;
+  const imageSafeAreaStyles = `.flyer-card .flyer-image-area { box-sizing: border-box; padding-block: clamp(8px, 1.5cqw, 18px) !important; padding-inline: clamp(10px, 2.2cqw, 24px) !important; } .flyer-card .flyer-image-area img { border-radius: clamp(10px, 1.5cqw, 18px); object-position: center 43%; object-fit: contain !important; transform: none !important; }`;
 
 
   const activeCanvasStyles = preferences.canvasStyles ?? {};
@@ -2274,7 +2288,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const exportNode = exportFlyerRef.current ?? flyerRef.current;
     if (!exportNode) {
       console.error('PNG export failed reason', 'Export node is not available');
-      alert('Failed to export PNG');
+      showInlineError('Failed to export PNG. Please try again.');
       return;
     }
 
@@ -2291,7 +2305,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       await waitForExportRenderSettle(exportNode, 'PNG');
       const exportSize = measureRenderedExportSize(exportNode);
       const format = EXPORT_FORMATS[exportFormat];
-      const pixelRatio = Math.max(2, format.width / Math.max(1, exportSize.width));
+      const pixelRatio = Math.max(1, format.width / Math.max(1, exportSize.width));
 
       console.log('PNG export dynamic size measured', {
         ...exportSize,
@@ -2307,7 +2321,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         console.error('PNG export failed on first attempt, trying one recapture after render settle', innerError);
         await waitForExportRenderSettle(exportNode, 'PNG retry');
         const retryExportSize = measureRenderedExportSize(exportNode);
-        const retryPixelRatio = Math.max(2, format.width / Math.max(1, retryExportSize.width));
+        const retryPixelRatio = Math.max(1, format.width / Math.max(1, retryExportSize.width));
         dataUrl = await toPng(exportNode, getExportCaptureOptions(retryExportSize, retryPixelRatio));
       }
 
@@ -2321,7 +2335,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         reason: error instanceof Error ? error.message : String(error),
         error,
       });
-      alert('Failed to export PNG');
+      showInlineError('Failed to export PNG. Please try again.');
     } finally {
       restoreExportStyles();
       replacedImages.forEach(({ img, src, crossOrigin }) => {
@@ -2340,7 +2354,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const exportNode = exportFlyerRef.current ?? flyerRef.current;
     if (!exportNode) {
       console.error('PDF export failed: export node is not available');
-      alert('Failed to export PDF');
+      showInlineError('Failed to export PDF. Please try again.');
       return;
     }
 
@@ -2353,7 +2367,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       await waitForExportRenderSettle(exportNode, 'PDF');
       const exportSize = measureRenderedExportSize(exportNode);
       const format = EXPORT_FORMATS[exportFormat];
-      const pixelRatio = Math.max(2, format.width / Math.max(1, exportSize.width));
+      const pixelRatio = Math.max(1, format.width / Math.max(1, exportSize.width));
 
       console.log('PDF export dynamic size measured', {
         ...exportSize,
@@ -2369,7 +2383,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         console.error('PDF export failed on first PNG capture, trying one recapture after render settle', innerError);
         await waitForExportRenderSettle(exportNode, 'PDF retry');
         const retryExportSize = measureRenderedExportSize(exportNode);
-        const retryPixelRatio = Math.max(2, format.width / Math.max(1, retryExportSize.width));
+        const retryPixelRatio = Math.max(1, format.width / Math.max(1, retryExportSize.width));
         dataUrl = await toPng(exportNode, getExportCaptureOptions(retryExportSize, retryPixelRatio));
       }
 
@@ -2390,7 +2404,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       pdf.save('flyer.pdf');
     } catch (error) {
       console.error('PDF export failed:', error);
-      alert('Failed to export PDF');
+      showInlineError('Failed to export PDF. Please try again.');
     } finally {
       restoreExportStyles();
       replacedImages.forEach(({ img, src, crossOrigin }) => {
@@ -2465,9 +2479,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           {toastMessage}
         </div>
       )}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(340px,440px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(380px,480px)]">
+      <div className="grid min-w-0 max-w-full items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(min(100%,340px),440px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(min(100%,380px),480px)]">
         {/* Brand Kit Panel */}
-        <div className="grid content-start gap-4 xl:grid-cols-2">
+        <div className="grid min-w-0 max-w-full content-start gap-4 xl:grid-cols-2">
           <div className="rounded-2xl border border-white/10 bg-slate-950/55 p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -2501,7 +2515,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
           <div className="rounded-2xl border border-white/10 bg-[linear-gradient(135deg,rgba(15,23,42,0.68),rgba(30,27,75,0.38))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl xl:col-span-2">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-cyan-300/10 text-xs text-cyan-100">L</span> Layers</h3>
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-3">
               {LAYER_CONTROLS.map(({ layer, label }) => {
                 const logoMissing = layer === 'logo' && !activeBrandKit.logoUrl;
                 const imageMissing = layer === 'image' && !data.importedImageUrl && !finalImageSrc;
@@ -2518,9 +2532,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                         ? 'No editable shapes in this template'
                         : `${layers[layer].visible ? 'Visible' : 'Hidden'} / ${layers[layer].locked ? 'Locked' : 'Unlocked'} / Order ${layers[layer].zIndex}`;
                 return (
-                  <div key={layer} className={`flex items-start justify-between gap-3 rounded-2xl border px-3 py-2.5 ${layerDisabled ? 'border-white/5 bg-white/[0.03]' : 'border-white/10 bg-white/5'}`}>
+                  <div key={layer} className={`flex min-w-0 flex-col gap-3 rounded-2xl border px-3 py-3 ${layerDisabled ? 'border-white/5 bg-white/[0.03]' : 'border-white/10 bg-white/5'}`}>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
                         {layer === 'logo' && activeBrandKit.logoUrl && (
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-cyan-300/30 bg-white/10">
                             <img src={activeBrandKit.logoUrl} alt="Logo layer preview" className="h-full w-full object-contain" />
@@ -2531,18 +2545,18 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                             <img src={data.supportImageUrl} alt="Added picture layer preview" className="h-full w-full object-contain" />
                           </span>
                         )}
-                        <div>
-                          <p className={`text-sm font-semibold ${layerDisabled ? 'text-slate-400' : 'text-white'}`}>{label}</p>
-                          <p className="text-xs text-slate-400">
+                        <div className="min-w-0">
+                          <p className={`whitespace-normal break-normal text-sm font-semibold leading-5 [overflow-wrap:normal] ${layerDisabled ? 'text-slate-400' : 'text-white'}`}>{label}</p>
+                          <p className="mt-0.5 whitespace-normal break-normal text-xs leading-5 text-slate-400 [overflow-wrap:normal]">
                             {layerStatus}
                           </p>
                           {layer === 'logo' && activeBrandKit.logoUrl && (
-                            <p className="text-xs text-cyan-200/80">Connected to the logo shown in Live Preview.</p>
+                            <p className="mt-0.5 text-xs leading-5 text-cyan-200/80">Connected to the logo shown in Live Preview.</p>
                           )}
                         </div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap justify-end gap-2">
+                    <div className="flex min-w-0 flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => updateLayer(layer, 'visible')}
@@ -3301,11 +3315,11 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           />
 
           {/* Export Panel */}
-          <div className="rounded-2xl border border-amber-200/10 bg-[linear-gradient(135deg,rgba(15,23,42,0.64),rgba(69,26,3,0.22))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
+          <div className="relative rounded-2xl border border-amber-200/10 bg-[linear-gradient(135deg,rgba(15,23,42,0.64),rgba(69,26,3,0.22))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">X</span> Export Options</h3>
 
             {/* Format Selector */}
-            <div className="mb-4">
+            <div className="relative z-20 mb-4">
               <label className="mb-2 block text-xs font-medium text-slate-200">Export Format</label>
               <DarkDropdown
                 value={exportFormat}
@@ -3315,18 +3329,26 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 }}
                 options={EXPORT_FORMAT_OPTIONS}
                 ariaLabel="Export Format"
+                onOpenChange={setExportFormatMenuOpen}
               />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div
+              className={`grid gap-3 transition duration-200 sm:grid-cols-2 ${
+                exportFormatMenuOpen ? 'pointer-events-none translate-y-1 opacity-0' : 'opacity-100'
+              }`}
+              aria-hidden={exportFormatMenuOpen}
+            >
               <button
                 onClick={exportPNG}
+                disabled={exportFormatMenuOpen}
                 className="rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
               >
                 Download PNG
               </button>
               <button
                 onClick={exportPDF}
+                disabled={exportFormatMenuOpen}
                 className="rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
               >
                 Download PDF
@@ -3337,7 +3359,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         </div>
 
         {/* Preview Panel */}
-        <div className="xl:sticky xl:top-4">
+        <div className="min-w-0 max-w-full xl:sticky xl:top-4">
           <div className="rounded-2xl border border-white/10 bg-[linear-gradient(145deg,rgba(15,23,42,0.72),rgba(17,24,39,0.54))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-cyan-300/10 text-xs text-cyan-100">P</span> Live Preview</h3>
@@ -3414,8 +3436,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   fontFamily: FONT_STYLES[activeBrandKit.fontStyle] ?? FONT_STYLES.modern,
                   containerType: 'inline-size',
                   boxSizing: 'border-box',
-                  width: `min(100%, ${EXPORT_FORMATS[exportFormat].previewWidth}px)`,
-                  aspectRatio: `${EXPORT_FORMATS[exportFormat].width} / ${EXPORT_FORMATS[exportFormat].height}`,
+                  width: `min(100%, ${exportFormatConfig.previewWidth}px)`,
+                  aspectRatio: `${exportFormatConfig.width} / ${exportFormatConfig.height}`,
                   borderRadius: 'var(--flyer-radius)',
                   ...typographyVars,
                 }}
@@ -3435,13 +3457,14 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         <div
           ref={exportFlyerRef}
           data-image-src-missing={!loading && Boolean(data.imagePrompt) && !isImportDesign && !finalImageSrc ? 'true' : undefined}
-          className="flyer-card relative overflow-hidden rounded-[1.75rem] bg-white"
+          className="flyer-card relative overflow-hidden rounded-none"
           style={{
             fontFamily: FONT_STYLES[activeBrandKit.fontStyle] ?? FONT_STYLES.modern,
             containerType: 'inline-size',
             boxSizing: 'border-box',
-            width: `${previewCaptureSize.width}px`,
-            height: `${previewCaptureSize.height}px`,
+            width: `${exportFormatConfig.width}px`,
+            height: `${exportFormatConfig.height}px`,
+            background: EXPORT_SAFE_BACKGROUND,
             ...exportTypographyVars,
           }}
         >

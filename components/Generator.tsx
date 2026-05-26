@@ -34,6 +34,7 @@ type ImagePipelineResult = {
 
 export type FlyerTemplate = 'default' | 'luxury' | 'nightclub' | 'restaurant' | 'corporate' | 'street';
 type CreativeGuidanceMode = 'beginner' | 'advanced' | 'creative-director';
+type GenerationAction = 'full' | 'campaign' | 'copy' | 'image' | 'headline' | 'cta';
 type CreativeSuggestion = {
   mood: string;
   visualStyle: string;
@@ -61,7 +62,8 @@ const MAX_IMPORT_FILE_SIZE = 8 * 1024 * 1024;
 const GENERATION_TIMEOUT_MS = 90000;
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 const SAFE_IMPORT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
-const SERVER_CONFIG_TOAST = 'Server configuration issue detected';
+const GENERATION_TEMPORARILY_UNAVAILABLE = 'Generation is temporarily unavailable. Please try again shortly.';
+const SERVER_CONFIG_TOAST = GENERATION_TEMPORARILY_UNAVAILABLE;
 
 const MODE_OPTIONS = [
   { value: 'generate', label: 'Generate from Prompt' },
@@ -894,6 +896,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   const [type, setType] = useState(restoredContext?.designType ?? 'flyer');
   const [mode, setMode] = useState('generate');
   const [loading, setLoading] = useState(false);
+  const [activeGenerationAction, setActiveGenerationAction] = useState<GenerationAction | null>(null);
   const [result, setResult] = useState<GenerationResult | null>(null);
   const [error, setError] = useState('');
   const [toastMessage, setToastMessage] = useState('');
@@ -1188,7 +1191,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
     setPrompt(buildSmartPrompt());
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (action: GenerationAction = 'full') => {
     if (!activePrompt.trim()) return;
     if (loading || cooldownSeconds > 0) return;
     if (!prompt.trim()) setPrompt(activePrompt);
@@ -1202,6 +1205,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
 
     onGenerationStart?.();
     setLoading(true);
+    setActiveGenerationAction(action);
     setError('');
     setResult(null);
 
@@ -1248,6 +1252,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
 
       if (!response.ok) {
         const message = data?.error || 'Generation failed';
+        const isConfigIssue = isServerConfigurationIssue(data);
         if (response.status === 429) {
           console.warn('Generation rate limited', { responseStatus: response.status, clientKey: 'masked' });
           if (activeGenerationIdRef.current === generationId) {
@@ -1256,7 +1261,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           }
           return;
         }
-        if (isServerConfigurationIssue(data)) {
+        if (isConfigIssue) {
           setToastMessage(SERVER_CONFIG_TOAST);
         }
         console.error('Generation API failed:', {
@@ -1265,14 +1270,15 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           responseData: data,
         });
         if (activeGenerationIdRef.current === generationId) {
-          setError(`Generation failed: ${message}`);
+          setError(isConfigIssue ? GENERATION_TEMPORARILY_UNAVAILABLE : `Generation failed: ${message}`);
           setShowRetryTips(true);
         }
         return;
       }
 
       if (data.error) {
-        if (isServerConfigurationIssue(data)) {
+        const isConfigIssue = isServerConfigurationIssue(data);
+        if (isConfigIssue) {
           setToastMessage(SERVER_CONFIG_TOAST);
         }
         console.error('Generation API returned error:', {
@@ -1281,7 +1287,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           responseData: data,
         });
         if (activeGenerationIdRef.current === generationId) {
-          setError(`Generation failed: ${data.error}`);
+          setError(isConfigIssue ? GENERATION_TEMPORARILY_UNAVAILABLE : `Generation failed: ${data.error}`);
           setShowRetryTips(true);
         }
         return;
@@ -1362,6 +1368,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
     } finally {
       if (activeGenerationIdRef.current === generationId) {
         setLoading(false);
+        setActiveGenerationAction(null);
         activeGenerationControllerRef.current = null;
         onGenerationEnd?.();
         if (cooldownIntervalRef.current) clearInterval(cooldownIntervalRef.current);
@@ -1378,6 +1385,11 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
         }, 1000);
       }
     }
+  };
+
+  const getGenerationButtonLabel = (action: GenerationAction, idleLabel: string) => {
+    if (cooldownSeconds > 0) return `Try again in ${cooldownSeconds}s`;
+    return loading && activeGenerationAction === action ? loadingStage : idleLabel;
   };
 
   const handleImport = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1563,8 +1575,8 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                     maskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
                   }}
                 >
-                  {suggestionChips.map((chip) => (
-                    <span key={chip} className="ai-suggestion-pill whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-[0.68rem] font-semibold">
+                  {suggestionChips.map((chip, index) => (
+                    <span key={`${chip}-${index}`} className="ai-suggestion-pill whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-[0.68rem] font-semibold">
                       {chip}
                     </span>
                   ))}
@@ -1616,9 +1628,9 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                           maskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
                         }}
                       >
-                        {headlineSuggestions.slice(0, 2).map((suggestion) => (
+                        {headlineSuggestions.slice(0, 2).map((suggestion, index) => (
                           <button
-                            key={suggestion}
+                            key={`${suggestion}-${index}`}
                             type="button"
                             onClick={() => setHeadline(suggestion)}
                             className="ai-assistant-chip whitespace-nowrap shrink-0 rounded-full px-3.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/25"
@@ -1644,9 +1656,9 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                           maskImage: 'linear-gradient(to right, black calc(100% - 2.5rem), transparent 100%)',
                         }}
                       >
-                        {ctaSuggestions.slice(0, 3).map((item) => (
+                        {ctaSuggestions.slice(0, 3).map((item, index) => (
                           <button
-                            key={item}
+                            key={`${item}-${index}`}
                             type="button"
                             onClick={() => setCta(item)}
                             className="ai-assistant-chip whitespace-nowrap shrink-0 rounded-full px-3.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/25"
@@ -1684,8 +1696,8 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                         <p className="ai-assistant-label text-[0.68rem] font-semibold uppercase tracking-[0.22em]">Composition</p>
                       </div>
                       <div className="p-3 grid gap-2">
-                        {compositionIdeas.slice(0, 2).map((idea) => (
-                          <p key={idea} className="rounded-xl bg-white/[0.055] px-3.5 py-2.5 text-sm leading-5 text-secondary ring-1 ring-white/[0.08]">{idea}</p>
+                        {compositionIdeas.slice(0, 2).map((idea, index) => (
+                          <p key={`${idea}-${index}`} className="rounded-xl bg-white/[0.055] px-3.5 py-2.5 text-sm leading-5 text-secondary ring-1 ring-white/[0.08]">{idea}</p>
                         ))}
                       </div>
                     </div>
@@ -1810,8 +1822,8 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               <div className="mt-4 rounded-3xl border border-amber-200/20 bg-amber-200/10 p-4 text-sm text-amber-100">
                 <p className="mb-2 text-sm font-semibold text-white">Prompt coaching</p>
                 <ul className="list-inside list-disc space-y-2 text-slate-100">
-                  {promptCoachingMessages.map((message) => (
-                    <li key={message}>{message}</li>
+                  {promptCoachingMessages.map((message, index) => (
+                    <li key={`${message}-${index}`}>{message}</li>
                   ))}
                 </ul>
               </div>
@@ -1820,18 +1832,18 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <button
-              onClick={handleGenerate}
+              onClick={() => handleGenerate('full')}
               disabled={loading || cooldownSeconds > 0 || !activePrompt.trim()}
               className="rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-violet-500 px-6 py-3 text-base font-semibold text-white shadow-[0_22px_60px_rgba(251,146,60,0.22)] transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {cooldownSeconds > 0 ? `Try again in ${cooldownSeconds}s` : loading ? loadingStage : 'Generate Design'}
+              {getGenerationButtonLabel('full', 'Generate Design')}
             </button>
             <button
-              onClick={handleGenerate}
+              onClick={() => handleGenerate('campaign')}
               disabled={loading || cooldownSeconds > 0 || !activePrompt.trim()}
               className="rounded-full border border-cyan-300/30 bg-cyan-300/10 px-6 py-3 text-base font-semibold text-cyan-50 shadow-[0_18px_45px_rgba(34,211,238,0.12)] transition hover:bg-cyan-300/15 hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {cooldownSeconds > 0 ? `Try again in ${cooldownSeconds}s` : loading ? loadingStage : 'Generate Campaign Set'}
+              {getGenerationButtonLabel('campaign', 'Generate Campaign Set')}
             </button>
           </div>
           {loading && (

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import type { BrandKit } from './FlyerEditor';
 
@@ -44,6 +44,7 @@ type CampaignArtworkProps = {
   brandFont: string;
   imageSrc?: string;
   preview?: boolean;
+  previewWidth?: number;
 };
 
 const CAMPAIGN_FORMATS: CampaignFormat[] = [
@@ -79,6 +80,13 @@ const conciseDetails = (value: string, maxChars: number) => {
 };
 
 const toSlug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'campaign';
+const getCampaignPreviewWidth = (format: CampaignFormat, maxWidth = 190) => Math.min(format.previewWidth, maxWidth);
+const getCampaignPreviewHeight = (format: CampaignFormat, previewWidth: number) => format.height * (previewWidth / format.width);
+const getMainPreviewTargetWidth = (format: CampaignFormat) => {
+  if (format.width > format.height) return 520;
+  if (format.strategy === 'vertical' || format.strategy === 'poster') return 300;
+  return 360;
+};
 
 const dataUrlToBytes = (dataUrl: string) => {
   const [, base64 = ''] = dataUrl.split(',');
@@ -162,8 +170,8 @@ const createZip = (files: Array<{ name: string; bytes: Uint8Array }>) => {
   return new Blob([concatBytes([...locals, centralDirectory, end])], { type: 'application/zip' });
 };
 
-function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = false }: CampaignArtworkProps) {
-  const scale = preview ? format.previewWidth / format.width : 1;
+function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = false, previewWidth }: CampaignArtworkProps) {
+  const scale = preview ? (previewWidth ?? format.previewWidth) / format.width : 1;
   const isWide = format.width > format.height;
   const imagePanel = imageSrc ? (
     <div
@@ -228,7 +236,10 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
   const [activeFormat, setActiveFormat] = useState(CAMPAIGN_FORMATS[0].id);
   const [regeneratedFormats, setRegeneratedFormats] = useState<Record<string, number>>({});
   const [exporting, setExporting] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState('');
   const exportRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const mainPreviewShellRef = useRef<HTMLDivElement | null>(null);
+  const [mainPreviewMaxWidth, setMainPreviewMaxWidth] = useState(360);
   const imageSrc = data.finalImageSrc || data.imageUrl || data.generatedImage;
   const brandName = brandKit.businessName || data.header || 'AutoDesign Campaign';
   const fontFamily = FONT_STACKS[brandKit.fontStyle] ?? FONT_STACKS.modern;
@@ -253,6 +264,26 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
   }), [brandName, data, regeneratedFormats]);
 
   const active = campaign.find((format) => format.id === activeFormat) ?? campaign[0];
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timeout = window.setTimeout(() => setToastMessage(''), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [toastMessage]);
+
+  useEffect(() => {
+    const node = mainPreviewShellRef.current;
+    if (!node) return;
+
+    const updateWidth = () => {
+      setMainPreviewMaxWidth(Math.max(220, node.clientWidth - 32));
+    };
+
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [enabled]);
 
   const captureFormat = async (formatId: string) => {
     const node = exportRefs.current[formatId];
@@ -281,7 +312,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
       link.click();
     } catch (error) {
       console.error('Campaign format export failed', error);
-      alert('Failed to export this campaign format.');
+      setToastMessage('Failed to export this campaign format. Please try again.');
     } finally {
       setExporting(null);
     }
@@ -304,7 +335,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       console.error('Campaign package export failed', error);
-      alert('Failed to export the campaign package.');
+      setToastMessage('Failed to export the campaign package. Please try again.');
     } finally {
       setExporting(null);
     }
@@ -315,8 +346,15 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
     setActiveFormat(formatId);
   };
 
+  const mainPreviewWidth = Math.min(getMainPreviewTargetWidth(active), mainPreviewMaxWidth);
+
   return (
     <div className="rounded-2xl border border-cyan-300/15 bg-[linear-gradient(135deg,rgba(15,23,42,0.72),rgba(8,47,73,0.42))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.24)] backdrop-blur-3xl xl:col-span-2">
+      {toastMessage && (
+        <div className="mb-4 rounded-2xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-100">
+          {toastMessage}
+        </div>
+      )}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-200/80">Campaign Generator</p>
@@ -347,40 +385,45 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
       </div>
 
       {enabled && (
-        <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,330px)]">
-          <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-            {campaign.map((format) => (
+        <div className="mt-6 grid max-w-full min-w-0 gap-6 min-[900px]:grid-cols-[minmax(260px,360px)_minmax(0,1fr)]">
+          <div className="max-w-full min-w-0">
+            <div className="flex max-w-full snap-x snap-mandatory gap-4 overflow-x-auto pb-2 min-[900px]:max-h-[760px] min-[900px]:snap-none min-[900px]:flex-col min-[900px]:overflow-x-hidden min-[900px]:overflow-y-auto">
+            {campaign.map((format) => {
+              const previewWidth = getCampaignPreviewWidth(format);
+              const previewHeight = getCampaignPreviewHeight(format, previewWidth);
+
+              return (
               <div
                 key={format.id}
-                className={`group rounded-2xl border p-3 text-left transition ${activeFormat === format.id ? 'border-cyan-300/45 bg-cyan-300/10' : 'border-white/10 bg-white/[0.045] hover:border-white/20 hover:bg-white/[0.07]'}`}
+                className={`group w-full min-w-[220px] max-w-[280px] shrink-0 snap-start rounded-2xl border p-3 text-left transition min-[900px]:min-w-[260px] min-[900px]:max-w-[280px] ${activeFormat === format.id ? 'border-cyan-300/45 bg-cyan-300/10' : 'border-white/10 bg-white/[0.045] hover:border-white/20 hover:bg-white/[0.07]'}`}
               >
                 <button
                   type="button"
                   onClick={() => setActiveFormat(format.id)}
-                  className="mb-3 flex h-40 w-full items-center justify-center overflow-hidden rounded-xl bg-slate-950/70"
+                  className="mb-3 flex h-[160px] min-h-[160px] w-full items-center justify-center overflow-hidden rounded-[20px] bg-slate-950/70"
                   aria-label={`Preview ${format.name}`}
                 >
-                  <div style={{ width: format.previewWidth, height: format.height * (format.previewWidth / format.width) }}>
-                    <CampaignArtwork format={format} brandKit={brandKit} brandFont={fontFamily} imageSrc={imageSrc} preview />
+                  <div className="shrink-0" style={{ width: previewWidth, height: previewHeight }}>
+                    <CampaignArtwork format={format} brandKit={brandKit} brandFont={fontFamily} imageSrc={imageSrc} preview previewWidth={previewWidth} />
                   </div>
                 </button>
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-white">{format.name}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">{format.useCase}</p>
+                    <p className="whitespace-normal break-normal text-sm font-semibold leading-normal text-white [overflow-wrap:normal] [word-break:normal] [writing-mode:horizontal-tb]">{format.name}</p>
+                    <p className="mt-1 whitespace-normal break-normal text-xs leading-normal text-slate-400 [overflow-wrap:normal] [word-break:normal] [writing-mode:horizontal-tb]">{format.useCase}</p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-white/10 px-2 py-1 text-[0.65rem] font-semibold text-cyan-100">
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-2 py-1 text-[0.65rem] font-semibold text-cyan-100">
                     {format.width}:{format.height}
                   </span>
                 </div>
-                <div className="mt-3 flex gap-2">
+                <div className="mt-4 grid gap-2">
                   <button
                     type="button"
                     onClick={(event) => {
                       event.stopPropagation();
                       regenerateFormat(format.id);
                     }}
-                    className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15"
+                    className="min-h-11 w-full rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/15"
                   >
                     Regenerate
                   </button>
@@ -390,30 +433,38 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
                       event.stopPropagation();
                       void downloadFormat(format.id);
                     }}
-                    className="rounded-full bg-cyan-400/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/25"
+                    className="min-h-11 w-full rounded-full bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/25"
                   >
                     {exporting === format.id ? 'Exporting' : 'Download'}
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
+            </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-4">
+          <div className="min-w-0 max-w-full rounded-2xl border border-white/10 bg-slate-950/50 p-4">
             <div className="mb-3">
               <p className="text-sm font-semibold text-white">{active.name}</p>
               <p className="mt-1 text-xs text-slate-400">{active.useCase} / {active.width}x{active.height}</p>
             </div>
-            <div className="flex justify-center overflow-hidden rounded-2xl bg-slate-950/80 p-3">
-              <div style={{ width: active.previewWidth, height: active.height * (active.previewWidth / active.width) }}>
-                <CampaignArtwork format={active} brandKit={brandKit} brandFont={fontFamily} imageSrc={imageSrc} preview />
+            <div ref={mainPreviewShellRef} className="flex min-h-[260px] min-w-0 max-w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-950/80 p-4">
+              <div
+                className="shrink-0"
+                style={{
+                  width: mainPreviewWidth,
+                  height: getCampaignPreviewHeight(active, mainPreviewWidth),
+                }}
+              >
+                <CampaignArtwork format={active} brandKit={brandKit} brandFont={fontFamily} imageSrc={imageSrc} preview previewWidth={mainPreviewWidth} />
               </div>
             </div>
             <div className="mt-4 grid gap-2">
               <button
                 type="button"
                 onClick={() => regenerateFormat(active.id)}
-                className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/15"
+                className="min-h-11 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/15"
               >
                 Regenerate {active.name}
               </button>
@@ -421,7 +472,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
                 type="button"
                 onClick={() => downloadFormat(active.id)}
                 disabled={Boolean(exporting)}
-                className="rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-11 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {exporting === active.id ? 'Exporting...' : `Download ${active.name}`}
               </button>

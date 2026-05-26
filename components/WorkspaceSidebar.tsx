@@ -1,6 +1,6 @@
 'use client';
 import React from 'react';
-import { Plus, ChevronLeft, ChevronRight, Settings, LayoutGrid } from 'lucide-react';
+import { Plus, ChevronLeft, ChevronRight, Settings, LayoutGrid, Check } from 'lucide-react';
 import type { Workspace } from '@/lib/workspaces';
 
 interface Props {
@@ -15,20 +15,16 @@ interface Props {
   onMobileClose: () => void;
 }
 
-function WorkspaceAvatar({ workspace, size = 'md' }: { workspace: Workspace; size?: 'sm' | 'md' }) {
-  const dim = size === 'sm' ? 'w-7 h-7 text-sm' : 'w-9 h-9 text-base';
+function WorkspaceAvatar({ workspace }: { workspace: Workspace }) {
   return (
     <div
-      className={`${dim} rounded-xl flex items-center justify-center flex-shrink-0 border`}
-      style={{
-        backgroundColor: workspace.color + '25',
-        borderColor: workspace.color + '55',
-      }}
+      className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-sm"
+      style={{ backgroundColor: workspace.color + '22', color: workspace.color }}
     >
       {workspace.logoUrl ? (
-        <img src={workspace.logoUrl} alt="" className="w-full h-full rounded-xl object-cover" />
+        <img src={workspace.logoUrl} alt="" className="h-full w-full rounded-md object-cover" />
       ) : (
-        <span>{workspace.emoji}</span>
+        <span className="leading-none">{workspace.emoji}</span>
       )}
     </div>
   );
@@ -46,98 +42,106 @@ function SidebarContent({
 }: Omit<Props, 'isMobileOpen'>) {
   return (
     <div className="flex h-full flex-col">
-      {/* Header */}
-      <div className="flex h-14 flex-shrink-0 items-center gap-2 border-b border-white/8 px-3">
+      {/* Logo row */}
+      <div
+        className={`flex h-11 flex-shrink-0 items-center border-b border-white/[0.06] ${
+          isExpanded ? 'gap-2.5 px-4' : 'justify-center px-2'
+        }`}
+      >
         {isExpanded && (
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-violet-500">
+          <>
+            <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-indigo-500 logo-mark-glow">
               <LayoutGrid className="h-3.5 w-3.5 text-white" />
             </div>
-            <span className="truncate text-sm font-bold text-white">AutoDesign</span>
-          </div>
+            <span className="flex-1 text-[13px] font-bold tracking-tight text-white">AutoDesign</span>
+          </>
         )}
         <button
           onClick={() => { onToggleExpand(); onMobileClose(); }}
-          className="ml-auto flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg text-white/30 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[#7f8da3] transition-colors hover:bg-white/[0.06] hover:text-white"
           title={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
         >
-          {isExpanded ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          {isExpanded
+            ? <ChevronLeft className="h-3.5 w-3.5" />
+            : <ChevronRight className="h-3.5 w-3.5" />
+          }
         </button>
       </div>
 
       {/* Workspace list */}
-      <div className="flex-1 overflow-y-auto py-3 px-2 space-y-1">
-        {!isExpanded && (
-          <div className="mb-2 px-1 text-[9px] font-bold uppercase tracking-widest text-white/20 text-center">
-            WS
-          </div>
-        )}
+      <div className="flex-1 overflow-y-auto py-3">
         {isExpanded && (
-          <div className="mb-2 px-1 text-[9px] font-bold uppercase tracking-widest text-white/30">
+          <p className="mb-1.5 px-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7f8da3]">
             Workspaces
-          </div>
+          </p>
         )}
 
-        {workspaces.map((ws) => {
-          const isActive = ws.id === activeWorkspaceId;
-          return (
-            <button
-              key={ws.id}
-              onClick={() => { onSelect(ws.id); onMobileClose(); }}
-              className={`group w-full flex items-center gap-2.5 rounded-xl px-2 py-2 text-left transition-all ${
-                isActive
-                  ? 'bg-white/12 ring-1 ring-white/20'
-                  : 'hover:bg-white/6 text-white/60 hover:text-white'
-              }`}
-              title={!isExpanded ? ws.name : undefined}
-            >
-              <div className="relative flex-shrink-0">
-                <WorkspaceAvatar workspace={ws} />
+        <div className={`space-y-px ${isExpanded ? 'px-2' : 'px-1.5'}`}>
+          {workspaces.map((ws) => {
+            const isActive = ws.id === activeWorkspaceId;
+            return (
+              <button
+                key={ws.id}
+                onClick={() => { onSelect(ws.id); onMobileClose(); }}
+                title={!isExpanded ? ws.name : undefined}
+                className={`group relative flex w-full items-center rounded-lg transition-colors ${
+                  isExpanded ? 'gap-2.5 px-2 py-1.5' : 'justify-center p-2'
+                } ${
+                  isActive
+                    ? 'bg-white/[0.06] text-white ws-item-active-glow'
+                    : 'text-[#94a3b8] hover:bg-white/[0.04] hover:text-white'
+                }`}
+              >
                 {isActive && (
-                  <div
-                    className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950"
-                    style={{ backgroundColor: ws.color }}
-                  />
+                  <span className="absolute left-0 top-1/2 h-[18px] w-[2px] -translate-y-1/2 rounded-full bg-indigo-500" />
                 )}
-              </div>
-              {isExpanded && (
-                <div className="min-w-0 flex-1">
-                  <p className={`truncate text-sm font-medium leading-tight ${isActive ? 'text-white' : ''}`}>
-                    {ws.name}
-                  </p>
-                  {ws.industry && ws.industry !== 'general' && (
-                    <p className="truncate text-[10px] text-white/30 capitalize leading-tight">
-                      {ws.industry.replace(/-/g, ' ')}
-                    </p>
-                  )}
-                </div>
-              )}
-            </button>
-          );
-        })}
+                <WorkspaceAvatar workspace={ws} />
+                {isExpanded && (
+                  <div className="min-w-0 flex-1 text-left">
+                    <p className="truncate text-[13px] font-medium leading-tight">{ws.name}</p>
+                    {ws.industry && ws.industry !== 'general' && (
+                      <p className="truncate text-[11px] leading-tight text-[#7f8da3] capitalize">
+                        {ws.industry.replace(/-/g, ' ')}
+                      </p>
+                    )}
+                  </div>
+                )}
+                {isActive && isExpanded && (
+                  <Check className="h-3 w-3 flex-shrink-0 text-indigo-400" />
+                )}
+              </button>
+            );
+          })}
 
-        {/* New workspace */}
-        <button
-          onClick={() => { onCreateWorkspace(); onMobileClose(); }}
-          className="w-full flex items-center gap-2.5 rounded-xl px-2 py-2 text-white/30 transition-all hover:bg-white/6 hover:text-white/60"
-          title={!isExpanded ? 'New workspace' : undefined}
-        >
-          <div className="w-9 h-9 flex-shrink-0 rounded-xl border border-dashed border-white/15 flex items-center justify-center">
-            <Plus className="h-4 w-4" />
-          </div>
-          {isExpanded && <span className="text-sm">New Workspace</span>}
-        </button>
+          {/* New workspace */}
+          <button
+            onClick={() => { onCreateWorkspace(); onMobileClose(); }}
+            title={!isExpanded ? 'New workspace' : undefined}
+            className={`flex w-full items-center rounded-lg text-[#7f8da3] transition-colors hover:bg-white/[0.04] hover:text-white ${
+              isExpanded ? 'gap-2.5 px-2 py-1.5' : 'justify-center p-2'
+            }`}
+          >
+            <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-dashed border-white/[0.09]">
+              <Plus className="h-3.5 w-3.5" />
+            </div>
+            {isExpanded && (
+              <span className="text-[13px]">New workspace</span>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Footer */}
-      <div className="flex-shrink-0 border-t border-white/8 p-2">
+      <div className="flex-shrink-0 border-t border-white/[0.06] p-2">
         <button
           onClick={onManageWorkspaces}
-          className="w-full flex items-center gap-2.5 rounded-xl px-2 py-2 text-white/30 transition-all hover:bg-white/6 hover:text-white"
-          title={!isExpanded ? 'Manage workspaces' : undefined}
+          title={!isExpanded ? 'Settings' : undefined}
+          className={`flex w-full items-center rounded-lg text-[#7f8da3] transition-colors hover:bg-white/[0.04] hover:text-white ${
+            isExpanded ? 'gap-2.5 px-2 py-1.5' : 'justify-center p-2'
+          }`}
         >
-          <Settings className="h-4 w-4 flex-shrink-0 ml-0.5" />
-          {isExpanded && <span className="text-sm">Manage Workspaces</span>}
+          <Settings className="h-4 w-4 flex-shrink-0" />
+          {isExpanded && <span className="text-[13px]">Settings</span>}
         </button>
       </div>
     </div>
@@ -152,15 +156,15 @@ export default function WorkspaceSidebar(props: Props) {
       {/* Mobile overlay */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          className="fixed inset-0 z-[70] bg-black/70 lg:hidden"
           onClick={onMobileClose}
         />
       )}
 
       {/* Desktop sidebar */}
       <aside
-        className={`hidden lg:flex flex-col flex-shrink-0 border-r border-white/8 bg-slate-950/98 backdrop-blur-xl transition-all duration-300 ${
-          isExpanded ? 'w-[220px]' : 'w-[60px]'
+        className={`hidden flex-shrink-0 flex-col border-r border-white/[0.06] sidebar-surface transition-all duration-200 lg:flex ${
+          isExpanded ? 'w-[200px]' : 'w-[52px]'
         }`}
       >
         <SidebarContent {...props} />
@@ -168,7 +172,7 @@ export default function WorkspaceSidebar(props: Props) {
 
       {/* Mobile drawer */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[220px] flex-col border-r border-white/8 bg-slate-950/98 backdrop-blur-xl transition-transform duration-300 lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-[75] flex w-[200px] flex-col border-r border-white/[0.06] sidebar-surface transition-transform duration-200 lg:hidden ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

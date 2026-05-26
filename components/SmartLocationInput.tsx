@@ -171,7 +171,7 @@ export default function SmartLocationInput({
         : 'Search provinces, cities, or popular districts.';
 
   return (
-    <div ref={wrapperRef} className="relative">
+    <div ref={wrapperRef} className="relative space-y-2">
       <div className="relative">
         <input
           ref={inputRef}
@@ -185,18 +185,20 @@ export default function SmartLocationInput({
           aria-haspopup="listbox"
           aria-label="Location"
           placeholder={placeholder}
-          className="w-full rounded-2xl border border-white/15 bg-white/10 px-3 py-2.5 text-sm text-white outline-none transition duration-200 placeholder:text-slate-500 focus:border-cyan-300/60 focus:bg-white/15 focus:ring-2 focus:ring-cyan-300/20"
+          className="w-full rounded-2xl border border-white/15 bg-white/10 px-3.5 py-3 text-sm leading-5 text-white outline-none transition duration-200 placeholder:text-slate-500 focus:border-cyan-300/60 focus:bg-white/15 focus:ring-2 focus:ring-cyan-300/20"
         />
-        <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-slate-400">
-          {visibleSuggestions.length > 0 ? `${visibleSuggestions.length} suggestions` : 'No matches yet'}
-        </div>
       </div>
-      <p className="mt-2 text-xs text-slate-400">{helperText}</p>
+      <div className="flex flex-col gap-1 text-xs leading-5 text-slate-400 sm:flex-row sm:items-start sm:justify-between">
+        <p className="min-w-0 text-slate-400">{helperText}</p>
+        <p className="shrink-0 text-slate-500">
+          {visibleSuggestions.length > 0 ? `${visibleSuggestions.length} suggestions` : 'No matches yet'}
+        </p>
+      </div>
 
       {isOpen && visibleSuggestions.length > 0 && (
         <ul
           role="listbox"
-          className="absolute left-0 right-0 z-20 mt-2 max-h-72 overflow-auto rounded-3xl border border-white/15 bg-slate-950/95 p-1 shadow-[0_18px_60px_rgba(0,0,0,0.35)] backdrop-blur-xl"
+          className="absolute left-0 right-0 z-[70] mt-1 max-h-72 overflow-auto rounded-3xl border border-white/15 bg-slate-950 p-1.5 shadow-[0_22px_70px_rgba(0,0,0,0.45)] backdrop-blur-xl"
         >
           {visibleSuggestions.map((suggestion, index) => (
             <li

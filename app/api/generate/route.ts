@@ -57,6 +57,11 @@ const hashPrompt = (str: string) => {
 
 const jsonError = (message: string, status: number) => NextResponse.json({ error: message }, { status });
 
+const formatOpenAIClientMessage = (
+  classified: ReturnType<typeof classifyOpenAIError>,
+  contextualMessage: string,
+) => (classified.serverConfigurationIssue ? classified.message : `${contextualMessage}: ${classified.message}`);
+
 class GenerationTimeoutError extends Error {
   constructor(label: string, timeoutMs: number) {
     super(`${label} timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
@@ -510,7 +515,12 @@ export async function POST(request: NextRequest) {
               details,
             });
             const classified = classifyOpenAIError(imageError);
-            return openAIJsonError(`Failed to regenerate image: ${classified.message}`, classified.status, classified.code, classified.serverConfigurationIssue);
+            return openAIJsonError(
+              formatOpenAIClientMessage(classified, 'Failed to regenerate image'),
+              classified.status,
+              classified.code,
+              classified.serverConfigurationIssue,
+            );
           }
         }
 
@@ -523,7 +533,7 @@ export async function POST(request: NextRequest) {
           details: getOpenAIErrorDetails(textError),
         });
         return openAIJsonError(
-          `Failed to regenerate valid content: ${classified.message}`,
+          formatOpenAIClientMessage(classified, 'Failed to regenerate valid content'),
           classified.status,
           classified.code,
           classified.serverConfigurationIssue,
@@ -595,7 +605,7 @@ Optimize for social platforms with concise, engaging language. Return only valid
         details: getOpenAIErrorDetails(textError),
       });
       return openAIJsonError(
-        `Failed to generate valid content structure: ${classified.message}`,
+        formatOpenAIClientMessage(classified, 'Failed to generate valid content structure'),
         classified.status,
         classified.code,
         classified.serverConfigurationIssue,
@@ -656,10 +666,11 @@ Optimize for social platforms with concise, engaging language. Return only valid
         responseData: details.responseData || details.error,
       });
       const classified = classifyOpenAIError(imageError);
+      const clientMessage = formatOpenAIClientMessage(classified, 'Image generation failed');
       return NextResponse.json({
         ...sanitizedData,
-        error: classified.message,
-        imageError: classified.message,
+        error: clientMessage,
+        imageError: clientMessage,
         code: classified.code,
         serverConfigurationIssue: classified.serverConfigurationIssue,
       }, { status: classified.serverConfigurationIssue ? classified.status : 200 });
@@ -668,11 +679,13 @@ Optimize for social platforms with concise, engaging language. Return only valid
     return NextResponse.json(sanitizedData);
   } catch (error) {
     const message = getErrorMessage(error);
+    const classified = classifyOpenAIError(error);
     console.error('AI generation failed:', {
       message,
+      classified,
       details: getOpenAIErrorDetails(error),
       error,
     });
-    return jsonError(message || 'Failed to generate content. Please try again.', 500);
+    return openAIJsonError(classified.message, classified.status, classified.code, classified.serverConfigurationIssue);
   }
 }

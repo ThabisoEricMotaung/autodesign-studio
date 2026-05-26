@@ -35,16 +35,15 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
-    >
+    <>
+    <div className="app-modal-backdrop" onClick={onClose} />
+    <div className="app-modal-shell">
       <div
-        className="w-full max-w-md bg-slate-900 border border-white/10 rounded-2xl shadow-2xl overflow-hidden"
+        className="app-modal-panel w-full max-w-md rounded-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/8">
+        <div className="app-modal-header flex items-center justify-between border-b px-6 py-4">
           <h2 className="text-base font-semibold text-white">
             {isEdit ? 'Edit Workspace' : 'New Workspace'}
           </h2>
@@ -68,7 +67,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
               {emoji}
               {showEmojiPicker && (
                 <div
-                  className="absolute top-16 left-0 z-10 bg-slate-800 border border-white/10 rounded-xl p-2 grid grid-cols-6 gap-1 shadow-xl"
+                  className="app-popover absolute top-16 left-0 rounded-xl p-2 grid grid-cols-6 gap-1"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {WORKSPACE_EMOJIS.map((em) => (
@@ -116,7 +115,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. My Brand, Client A, Fashion Store"
               autoFocus
-              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/25 focus:outline-none focus:border-cyan-500/50 focus:bg-white/8 transition-colors"
+              className="app-field w-full rounded-lg px-3 py-2.5 text-sm placeholder-white/25 focus:outline-none focus:border-cyan-500/50 transition-colors"
             />
           </div>
 
@@ -128,7 +127,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Short description of this workspace..."
-              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/25 focus:outline-none focus:border-cyan-500/50 focus:bg-white/8 transition-colors"
+              className="app-field w-full rounded-lg px-3 py-2.5 text-sm placeholder-white/25 focus:outline-none focus:border-cyan-500/50 transition-colors"
             />
           </div>
 
@@ -138,7 +137,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
             <select
               value={industry}
               onChange={(e) => setIndustry(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500/50 focus:bg-white/8 transition-colors"
+              className="app-field w-full rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-cyan-500/50 transition-colors"
             >
               {WORKSPACE_INDUSTRIES.map((ind) => (
                 <option key={ind} value={ind} className="bg-slate-900 capitalize">
@@ -150,7 +149,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
         </div>
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/8 bg-white/[0.02]">
+        <div className="app-modal-footer flex items-center justify-end gap-3 border-t px-6 py-4">
           <button
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium text-white/50 hover:text-white rounded-lg hover:bg-white/8 transition-all"
@@ -167,5 +166,6 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
         </div>
       </div>
     </div>
+    </>
   );
 }

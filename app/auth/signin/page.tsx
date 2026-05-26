@@ -137,11 +137,11 @@ export default function SignIn() {
     <>
       <style>{"@keyframes auth-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}.auth-view{animation:auth-enter .22s ease-out both}"}</style>
 
-      <div className="min-h-screen relative overflow-hidden gradient-bg flex items-center justify-center px-4 py-12">
+      <div className="min-h-screen relative overflow-hidden gradient-bg flex items-center justify-center px-4 py-8 sm:py-12">
         <div className="pointer-events-none absolute left-8 top-10 h-56 w-56 rounded-full bg-cyan-400/15 blur-3xl" />
         <div className="pointer-events-none absolute right-8 bottom-10 h-72 w-72 rounded-full bg-violet-500/15 blur-3xl" />
 
-        <div className="relative w-full max-w-md rounded-[2rem] border border-white/10 bg-slate-950/60 p-10 shadow-[0_40px_120px_rgba(15,23,42,0.35)] backdrop-blur-3xl">
+        <div className="relative w-full max-w-md rounded-[2rem] border border-white/10 bg-slate-950/60 p-6 sm:p-10 shadow-[0_40px_120px_rgba(15,23,42,0.35)] backdrop-blur-3xl">
 
           {view === "signin" && (
             <div className="auth-view">

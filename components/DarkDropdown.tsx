@@ -13,6 +13,7 @@ export default function DarkDropdown({
   onChange,
   onFocus,
   onBlur,
+  onOpenChange,
   ariaLabel,
   placeholder = 'Select an option',
   searchable = true,
@@ -22,6 +23,7 @@ export default function DarkDropdown({
   onChange: (value: string) => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  onOpenChange?: (open: boolean) => void;
   ariaLabel: string;
   placeholder?: string;
   searchable?: boolean;
@@ -45,6 +47,10 @@ export default function DarkDropdown({
       option.label.toLowerCase().includes(query) || option.value.toLowerCase().includes(query)
     ));
   }, [options, search]);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [onOpenChange, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -138,7 +144,7 @@ export default function DarkDropdown({
   };
 
   return (
-    <div ref={containerRef} className="relative" onFocus={onFocus} onBlur={handleBlur}>
+    <div ref={containerRef} className={`relative ${open ? 'z-[80]' : 'z-0'}`} onFocus={onFocus} onBlur={handleBlur}>
       <button
         ref={buttonRef}
         type="button"
@@ -162,10 +168,10 @@ export default function DarkDropdown({
           id={dropdownId}
           role="listbox"
           aria-label={ariaLabel}
-          className="adaptive-surface absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-3xl border p-1.5 shadow-[0_24px_70px_rgba(15,23,42,0.55)] backdrop-blur-3xl"
+          className="adaptive-surface absolute left-0 right-0 top-[calc(100%+0.65rem)] z-[90] max-w-full overflow-hidden rounded-3xl border border-white/15 bg-slate-950/98 p-2 shadow-[0_28px_80px_rgba(2,6,23,0.68)] backdrop-blur-xl"
         >
           {searchable && (
-            <div className="p-1.5">
+            <div className="pb-2">
               <input
                 ref={searchRef}
                 value={search}
@@ -175,11 +181,11 @@ export default function DarkDropdown({
                 }}
                 onKeyDown={handleSearchKeyDown}
                 placeholder={`Search ${ariaLabel.toLowerCase()}...`}
-                className="adaptive-control adaptive-focus w-full rounded-2xl border px-3 py-2 text-sm outline-none"
+                className="adaptive-control adaptive-focus w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none"
               />
             </div>
           )}
-          <div className="max-h-64 overflow-y-auto p-1">
+          <div className="max-h-64 overflow-y-auto overscroll-contain p-1">
           {filteredOptions.length === 0 && (
             <p className="px-3 py-2.5 text-sm text-muted">No matches found.</p>
           )}
@@ -195,7 +201,7 @@ export default function DarkDropdown({
                 onMouseEnter={() => setActiveIndex(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => selectOption(option)}
-                className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition ${
+                className={`w-full rounded-2xl px-3.5 py-3 text-left text-sm leading-5 transition ${
                   selected || active
                     ? 'theme-menu-active text-primary ring-1 ring-cyan-300/25'
                     : 'text-secondary hover:bg-white/10 hover:text-primary'

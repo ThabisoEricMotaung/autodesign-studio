@@ -22,9 +22,9 @@ function formatRelativeDate(iso: string): string {
 }
 
 const SOURCE_STYLES: Record<string, string> = {
-  'AI-generated': 'border-violet-400/25 bg-violet-400/10 text-violet-200',
-  'manual':       'border-slate-400/25 bg-slate-400/10 text-slate-300',
-  'edited':       'border-cyan-400/25 bg-cyan-400/10 text-cyan-200',
+  'AI-generated': 'border-violet-400/28 bg-violet-400/[0.09] text-violet-200',
+  'manual':       'border-slate-400/22 bg-slate-400/[0.07] text-slate-300',
+  'edited':       'border-cyan-400/28 bg-cyan-400/[0.09] text-cyan-200',
 };
 
 interface Props {
@@ -73,8 +73,8 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
 
   if (projects.length === 0) {
     return (
-      <div className="rounded-3xl border border-white/8 bg-slate-950/50 px-6 py-10 text-center backdrop-blur-xl">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/8 ring-1 ring-white/10">
+      <div className="cinematic-card rounded-3xl px-6 py-10 text-center">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] ring-1 ring-white/[0.08]">
           <svg className="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.6} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z" />
           </svg>
@@ -97,10 +97,10 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
         return (
           <div
             key={project.id}
-            className="group relative flex flex-col rounded-2xl border border-white/10 bg-slate-950/60 p-4 backdrop-blur-xl transition hover:border-white/20 hover:shadow-[0_8px_30px_rgba(0,0,0,0.35)]"
+            className="project-card group relative flex flex-col rounded-2xl p-4"
           >
             {/* Color swatch strip */}
-            <div className="mb-3 flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full">
+            <div className="mb-3.5 flex h-1 w-full gap-0.5 overflow-hidden rounded-full opacity-80">
               {[bk.primaryColor, bk.secondaryColor, bk.accentColor].map((c, i) => (
                 <div key={i} className="flex-1 rounded-full" style={{ backgroundColor: c }} />
               ))}
@@ -118,7 +118,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
                   if (e.key === 'Escape') setRenamingId(null);
                 }}
                 onBlur={() => handleRename(project.id, renameValue)}
-                className="mb-2 w-full rounded-xl border border-cyan-300/40 bg-white/10 px-2.5 py-1.5 text-sm font-semibold text-white outline-none focus:border-cyan-300/70 focus:ring-2 focus:ring-cyan-300/15"
+                className="mb-2 w-full input-cinema rounded-xl px-2.5 py-1.5 text-sm font-semibold"
               />
             ) : (
               <h4 className="mb-0.5 truncate text-sm font-semibold text-white">{project.name}</h4>
@@ -129,7 +129,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
               <span className={`rounded-full border px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider ${srcStyle}`}>
                 {src}
               </span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[0.62rem] text-slate-400">
+              <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[0.62rem] text-slate-500">
                 {project.snapshot.template}
               </span>
             </div>
@@ -146,7 +146,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
                   .filter(Boolean)
                   .slice(0, 2)
                   .map((tag) => (
-                    <span key={tag} className="rounded-full border border-white/8 bg-white/5 px-1.5 py-0.5 text-[0.6rem] text-slate-500">
+                    <span key={tag} className="rounded-full border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 text-[0.6rem] text-slate-500">
                       {tag}
                     </span>
                   ))}
@@ -178,7 +178,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
                 </button>
               </div>
             ) : (
-              <div className="mt-3 grid grid-cols-4 gap-1">
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(
                   [
                     {
@@ -189,7 +189,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
                         </svg>
                       ),
                       onClick: () => onOpen(project),
-                      cls: 'bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border-cyan-400/25 text-cyan-200 hover:from-cyan-500/30 hover:to-blue-500/30',
+                      cls: 'bg-gradient-to-r from-cyan-400/15 to-blue-500/12 border-cyan-400/22 text-cyan-200 hover:from-cyan-400/22 hover:to-blue-500/18 shadow-[0_4px_12px_rgba(56,189,248,0.08)]',
                     },
                     {
                       label: 'Rename',
@@ -228,10 +228,10 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
                     type="button"
                     onClick={onClick}
                     title={label}
-                    className={`flex items-center justify-center gap-1 rounded-full border px-1.5 py-1.5 text-[0.62rem] font-medium transition ${cls}`}
+                    className={`flex items-center justify-center gap-1 rounded-full border px-1.5 py-1.5 min-h-[36px] text-[0.62rem] font-medium transition ${cls}`}
                   >
                     {icon}
-                    <span className="hidden sm:inline">{label}</span>
+                    <span>{label}</span>
                   </button>
                 ))}
               </div>
