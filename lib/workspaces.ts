@@ -14,6 +14,18 @@ export interface WorkspaceSettings {
   brandLocked: boolean;
 }
 
+export interface WorkspaceProfessionalProfiles {
+  linkedIn?: string;
+  instagram?: string;
+  tiktok?: string;
+  facebook?: string;
+  x?: string;
+  pinterest?: string;
+  substack?: string;
+  website?: string;
+  whatsapp?: string;
+}
+
 export interface Workspace {
   id: string;
   name: string;
@@ -25,6 +37,7 @@ export interface Workspace {
   userEmail: string;
   members: WorkspaceMember[];
   settings: WorkspaceSettings;
+  professionalProfiles?: WorkspaceProfessionalProfiles;
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
@@ -110,6 +123,7 @@ export function createWorkspace(
     userEmail,
     members: [],
     settings: { allowClientView: false, requireApprovals: false, brandLocked: false },
+    professionalProfiles: data.professionalProfiles,
     isDefault: data.isDefault ?? false,
     createdAt: now,
     updatedAt: now,

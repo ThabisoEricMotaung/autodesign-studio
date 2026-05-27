@@ -1520,7 +1520,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           </div>
 
           {mode === 'generate' ? (
-          <div className="rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_bottom_right,rgba(168,85,247,0.16),transparent_34%),rgba(15,23,42,0.44)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <div className="rounded-2xl border border-white/10 bg-[radial-gradient(circle_at_bottom_right,rgba(168,85,247,0.16),transparent_34%),rgba(15,23,42,0.44)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]" data-tour="smart-prompt-builder">
             <div className="mb-3 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-violet-300/10 text-xs font-bold text-violet-100">02</span>
@@ -1592,7 +1592,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                 </p>
               </div>
             )}
-            <div className="ai-assistant-shell relative mb-5 overflow-hidden rounded-[1.9rem] transition duration-300">
+            <div className="ai-assistant-shell relative mb-5 overflow-hidden rounded-[1.25rem] transition duration-300 sm:rounded-[1.9rem]" data-tour="ai-assistant">
               <div className="ai-assistant-panel relative p-5 lg:p-6">
 
                 <div className="mb-6 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1834,14 +1834,14 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
             <button
               onClick={() => handleGenerate('full')}
               disabled={loading || cooldownSeconds > 0 || !activePrompt.trim()}
-              className="rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-violet-500 px-6 py-3 text-base font-semibold text-white shadow-[0_22px_60px_rgba(251,146,60,0.22)] transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-violet-500 px-6 py-3 text-base font-semibold text-white shadow-[0_22px_60px_rgba(251,146,60,0.22)] transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {getGenerationButtonLabel('full', 'Generate Design')}
             </button>
             <button
               onClick={() => handleGenerate('campaign')}
               disabled={loading || cooldownSeconds > 0 || !activePrompt.trim()}
-              className="rounded-full border border-cyan-300/30 bg-cyan-300/10 px-6 py-3 text-base font-semibold text-cyan-50 shadow-[0_18px_45px_rgba(34,211,238,0.12)] transition hover:bg-cyan-300/15 hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-6 py-3 text-base font-semibold text-cyan-50 shadow-[0_18px_45px_rgba(34,211,238,0.12)] transition hover:bg-cyan-300/15 hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {getGenerationButtonLabel('campaign', 'Generate Campaign Set')}
             </button>

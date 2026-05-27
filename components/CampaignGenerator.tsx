@@ -45,6 +45,7 @@ type CampaignArtworkProps = {
   imageSrc?: string;
   preview?: boolean;
   previewWidth?: number;
+  stablePreview?: boolean;
 };
 
 const CAMPAIGN_FORMATS: CampaignFormat[] = [
@@ -80,13 +81,6 @@ const conciseDetails = (value: string, maxChars: number) => {
 };
 
 const toSlug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'campaign';
-const getCampaignPreviewWidth = (format: CampaignFormat, maxWidth = 190) => Math.min(format.previewWidth, maxWidth);
-const getCampaignPreviewHeight = (format: CampaignFormat, previewWidth: number) => format.height * (previewWidth / format.width);
-const getMainPreviewTargetWidth = (format: CampaignFormat) => {
-  if (format.width > format.height) return 520;
-  if (format.strategy === 'vertical' || format.strategy === 'poster') return 300;
-  return 360;
-};
 
 const dataUrlToBytes = (dataUrl: string) => {
   const [, base64 = ''] = dataUrl.split(',');
@@ -170,24 +164,65 @@ const createZip = (files: Array<{ name: string; bytes: Uint8Array }>) => {
   return new Blob([concatBytes([...locals, centralDirectory, end])], { type: 'application/zip' });
 };
 
-function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = false, previewWidth }: CampaignArtworkProps) {
+function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = false, previewWidth, stablePreview = false }: CampaignArtworkProps) {
   const scale = preview ? (previewWidth ?? format.previewWidth) / format.width : 1;
   const isWide = format.width > format.height;
+
+  if (stablePreview) {
+    return (
+      <div
+        className="campaign-stable-artwork relative mx-auto w-full overflow-hidden rounded-2xl bg-slate-950 text-white shadow-[0_18px_55px_rgba(0,0,0,0.28)]"
+        style={{
+          aspectRatio: `${format.width} / ${format.height}`,
+          fontFamily: brandFont,
+        }}
+      >
+        {imageSrc ? (
+          <img src={imageSrc} alt="" className="absolute inset-0 h-full w-full object-contain" />
+        ) : (
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(34,211,238,0.35),transparent_30%),radial-gradient(circle_at_75%_70%,rgba(245,158,11,0.28),transparent_28%)]" />
+        )}
+        <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(2,6,23,0.86),rgba(2,6,23,0.18)_48%,rgba(2,6,23,0.82))]" />
+        <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${brandKit.primaryColor}4d, transparent 38%, ${brandKit.accentColor}3d)` }} />
+        <div className="absolute inset-0 flex flex-col justify-between p-[7%]">
+          <div>
+            <p className="text-[clamp(0.55rem,2.2vw,0.75rem)] font-semibold uppercase tracking-[0.16em] text-white/75">{format.eyebrow}</p>
+            <h4 className="mt-[5%] max-w-[92%] text-[clamp(1.4rem,7vw,2.8rem)] font-black uppercase leading-[0.9] text-white">
+              {format.headline}
+            </h4>
+            <p className="mt-[5%] max-w-[88%] text-[clamp(0.72rem,2.8vw,1rem)] font-medium leading-[1.35] text-white/80">
+              {format.details}
+            </p>
+          </div>
+          <div className="flex items-end justify-between gap-3">
+            <span className="rounded-full px-4 py-2 text-[clamp(0.65rem,2.5vw,0.9rem)] font-black uppercase text-slate-950" style={{ backgroundColor: brandKit.accentColor }}>
+              {format.cta}
+            </span>
+            <span className="text-[clamp(0.55rem,2vw,0.75rem)] font-semibold uppercase tracking-[0.16em] text-white/55">
+              {format.width}x{format.height}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const imagePanel = imageSrc ? (
     <div
-      className="absolute inset-0 bg-cover bg-center opacity-75"
+      className="campaign-artwork-image absolute inset-0 bg-cover bg-center opacity-75"
       style={{ backgroundImage: `url("${imageSrc}")` }}
     />
   ) : (
-    <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(34,211,238,0.35),transparent_30%),radial-gradient(circle_at_75%_70%,rgba(245,158,11,0.28),transparent_28%)]" />
+    <div className="campaign-artwork-image absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(34,211,238,0.35),transparent_30%),radial-gradient(circle_at_75%_70%,rgba(245,158,11,0.28),transparent_28%)]" />
   );
 
   return (
     <div
-      className="relative origin-top-left overflow-hidden bg-slate-950 text-white shadow-[0_24px_80px_rgba(0,0,0,0.35)]"
+      className="campaign-artwork relative origin-top-left overflow-hidden bg-slate-950 text-white shadow-[0_24px_80px_rgba(0,0,0,0.35)]"
       style={{
         width: format.width,
         height: format.height,
+        aspectRatio: `${format.width} / ${format.height}`,
         transform: preview ? `scale(${scale})` : undefined,
         borderRadius: preview ? 18 / scale : 0,
         fontFamily: brandFont,
@@ -238,8 +273,6 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
   const [exporting, setExporting] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState('');
   const exportRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const mainPreviewShellRef = useRef<HTMLDivElement | null>(null);
-  const [mainPreviewMaxWidth, setMainPreviewMaxWidth] = useState(360);
   const imageSrc = data.finalImageSrc || data.imageUrl || data.generatedImage;
   const brandName = brandKit.businessName || data.header || 'AutoDesign Campaign';
   const fontFamily = FONT_STACKS[brandKit.fontStyle] ?? FONT_STACKS.modern;
@@ -263,27 +296,11 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
     };
   }), [brandName, data, regeneratedFormats]);
 
-  const active = campaign.find((format) => format.id === activeFormat) ?? campaign[0];
-
   useEffect(() => {
     if (!toastMessage) return;
     const timeout = window.setTimeout(() => setToastMessage(''), 6000);
     return () => window.clearTimeout(timeout);
   }, [toastMessage]);
-
-  useEffect(() => {
-    const node = mainPreviewShellRef.current;
-    if (!node) return;
-
-    const updateWidth = () => {
-      setMainPreviewMaxWidth(Math.max(220, node.clientWidth - 32));
-    };
-
-    updateWidth();
-    const observer = new ResizeObserver(updateWidth);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [enabled]);
 
   const captureFormat = async (formatId: string) => {
     const node = exportRefs.current[formatId];
@@ -346,10 +363,8 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
     setActiveFormat(formatId);
   };
 
-  const mainPreviewWidth = Math.min(getMainPreviewTargetWidth(active), mainPreviewMaxWidth);
-
   return (
-    <div className="rounded-2xl border border-cyan-300/15 bg-[linear-gradient(135deg,rgba(15,23,42,0.72),rgba(8,47,73,0.42))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.24)] backdrop-blur-3xl xl:col-span-2">
+    <div className="rounded-2xl border border-cyan-300/15 bg-[linear-gradient(135deg,rgba(15,23,42,0.72),rgba(8,47,73,0.42))] p-3 shadow-[0_18px_45px_rgba(15,23,42,0.24)] backdrop-blur-3xl sm:p-4 xl:col-span-2">
       {toastMessage && (
         <div className="mb-4 rounded-2xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-100">
           {toastMessage}
@@ -367,7 +382,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
           <button
             type="button"
             onClick={() => setEnabled((current) => !current)}
-            className="rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-violet-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_18px_45px_rgba(251,146,60,0.2)] transition hover:scale-[1.01]"
+            className="min-h-11 rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-violet-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_18px_45px_rgba(251,146,60,0.2)] transition hover:scale-[1.01]"
           >
             {enabled ? 'Hide Campaign Set' : 'Generate Campaign Set'}
           </button>
@@ -376,7 +391,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
               type="button"
               onClick={downloadPackage}
               disabled={Boolean(exporting)}
-              className="rounded-full border border-white/15 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded-full border border-white/15 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {exporting === 'package' ? 'Packaging...' : 'Download Package'}
             </button>
@@ -385,99 +400,51 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
       </div>
 
       {enabled && (
-        <div className="mt-6 grid max-w-full min-w-0 gap-6 min-[900px]:grid-cols-[minmax(260px,360px)_minmax(0,1fr)]">
-          <div className="max-w-full min-w-0">
-            <div className="flex max-w-full snap-x snap-mandatory gap-4 overflow-x-auto pb-2 min-[900px]:max-h-[760px] min-[900px]:snap-none min-[900px]:flex-col min-[900px]:overflow-x-hidden min-[900px]:overflow-y-auto">
-            {campaign.map((format) => {
-              const previewWidth = getCampaignPreviewWidth(format);
-              const previewHeight = getCampaignPreviewHeight(format, previewWidth);
+        <div className="campaign-stable-list mt-6 space-y-5">
+          {campaign.map((format) => (
+            <article key={format.id} className="campaign-stable-card">
+              <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <h4 className="campaign-stable-title">{format.name}</h4>
+                  <p className="campaign-stable-description">{format.useCase}</p>
+                </div>
+                <span className="campaign-stable-badge">{format.width}:{format.height}</span>
+              </div>
 
-              return (
-              <div
-                key={format.id}
-                className={`group w-full min-w-[220px] max-w-[280px] shrink-0 snap-start rounded-2xl border p-3 text-left transition min-[900px]:min-w-[260px] min-[900px]:max-w-[280px] ${activeFormat === format.id ? 'border-cyan-300/45 bg-cyan-300/10' : 'border-white/10 bg-white/[0.045] hover:border-white/20 hover:bg-white/[0.07]'}`}
-              >
+              <div className="campaign-stable-preview-wrap">
+                <CampaignArtwork
+                  format={format}
+                  brandKit={brandKit}
+                  brandFont={fontFamily}
+                  imageSrc={imageSrc}
+                  stablePreview
+                />
+              </div>
+
+              <div className="campaign-stable-actions">
                 <button
                   type="button"
-                  onClick={() => setActiveFormat(format.id)}
-                  className="mb-3 flex h-[160px] min-h-[160px] w-full items-center justify-center overflow-hidden rounded-[20px] bg-slate-950/70"
-                  aria-label={`Preview ${format.name}`}
+                  onClick={() => {
+                    regenerateFormat(format.id);
+                    setActiveFormat(format.id);
+                  }}
+                  className="campaign-stable-button"
                 >
-                  <div className="shrink-0" style={{ width: previewWidth, height: previewHeight }}>
-                    <CampaignArtwork format={format} brandKit={brandKit} brandFont={fontFamily} imageSrc={imageSrc} preview previewWidth={previewWidth} />
-                  </div>
+                  Regenerate
                 </button>
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="whitespace-normal break-normal text-sm font-semibold leading-normal text-white [overflow-wrap:normal] [word-break:normal] [writing-mode:horizontal-tb]">{format.name}</p>
-                    <p className="mt-1 whitespace-normal break-normal text-xs leading-normal text-slate-400 [overflow-wrap:normal] [word-break:normal] [writing-mode:horizontal-tb]">{format.useCase}</p>
-                  </div>
-                  <span className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-2 py-1 text-[0.65rem] font-semibold text-cyan-100">
-                    {format.width}:{format.height}
-                  </span>
-                </div>
-                <div className="mt-4 grid gap-2">
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      regenerateFormat(format.id);
-                    }}
-                    className="min-h-11 w-full rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/15"
-                  >
-                    Regenerate
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void downloadFormat(format.id);
-                    }}
-                    className="min-h-11 w-full rounded-full bg-cyan-400/15 px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/25"
-                  >
-                    {exporting === format.id ? 'Exporting' : 'Download'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveFormat(format.id);
+                    void downloadFormat(format.id);
+                  }}
+                  className="campaign-stable-button"
+                >
+                  {exporting === format.id ? 'Exporting...' : 'Download'}
+                </button>
               </div>
-              );
-            })}
-            </div>
-          </div>
-
-          <div className="min-w-0 max-w-full rounded-2xl border border-white/10 bg-slate-950/50 p-4">
-            <div className="mb-3">
-              <p className="text-sm font-semibold text-white">{active.name}</p>
-              <p className="mt-1 text-xs text-slate-400">{active.useCase} / {active.width}x{active.height}</p>
-            </div>
-            <div ref={mainPreviewShellRef} className="flex min-h-[260px] min-w-0 max-w-full items-center justify-center overflow-hidden rounded-2xl bg-slate-950/80 p-4">
-              <div
-                className="shrink-0"
-                style={{
-                  width: mainPreviewWidth,
-                  height: getCampaignPreviewHeight(active, mainPreviewWidth),
-                }}
-              >
-                <CampaignArtwork format={active} brandKit={brandKit} brandFont={fontFamily} imageSrc={imageSrc} preview previewWidth={mainPreviewWidth} />
-              </div>
-            </div>
-            <div className="mt-4 grid gap-2">
-              <button
-                type="button"
-                onClick={() => regenerateFormat(active.id)}
-                className="min-h-11 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/15"
-              >
-                Regenerate {active.name}
-              </button>
-              <button
-                type="button"
-                onClick={() => downloadFormat(active.id)}
-                disabled={Boolean(exporting)}
-                className="min-h-11 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {exporting === active.id ? 'Exporting...' : `Download ${active.name}`}
-              </button>
-            </div>
-          </div>
+            </article>
+          ))}
         </div>
       )}
 

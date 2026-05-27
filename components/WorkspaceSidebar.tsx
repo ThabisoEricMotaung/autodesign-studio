@@ -50,7 +50,7 @@ function SidebarContent({
       >
         {isExpanded && (
           <>
-            <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-indigo-500 logo-mark-glow">
+            <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-indigo-500 logo-mark-glow">
               <LayoutGrid className="h-3.5 w-3.5 text-white" />
             </div>
             <span className="flex-1 text-[13px] font-bold tracking-tight text-white">AutoDesign</span>
@@ -58,7 +58,7 @@ function SidebarContent({
         )}
         <button
           onClick={() => { onToggleExpand(); onMobileClose(); }}
-          className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[#7f8da3] transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-[#7f8da3] transition-colors hover:bg-white/[0.06] hover:text-white lg:h-6 lg:w-6"
           title={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
         >
           {isExpanded
@@ -85,7 +85,7 @@ function SidebarContent({
                 onClick={() => { onSelect(ws.id); onMobileClose(); }}
                 title={!isExpanded ? ws.name : undefined}
                 className={`group relative flex w-full items-center rounded-lg transition-colors ${
-                  isExpanded ? 'gap-2.5 px-2 py-1.5' : 'justify-center p-2'
+                  isExpanded ? 'min-h-11 gap-2.5 px-2 py-2 lg:min-h-0 lg:py-1.5' : 'justify-center p-2'
                 } ${
                   isActive
                     ? 'bg-white/[0.06] text-white ws-item-active-glow'
@@ -118,7 +118,7 @@ function SidebarContent({
             onClick={() => { onCreateWorkspace(); onMobileClose(); }}
             title={!isExpanded ? 'New workspace' : undefined}
             className={`flex w-full items-center rounded-lg text-[#7f8da3] transition-colors hover:bg-white/[0.04] hover:text-white ${
-              isExpanded ? 'gap-2.5 px-2 py-1.5' : 'justify-center p-2'
+              isExpanded ? 'min-h-11 gap-2.5 px-2 py-2 lg:min-h-0 lg:py-1.5' : 'justify-center p-2'
             }`}
           >
             <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-dashed border-white/[0.09]">
@@ -134,10 +134,10 @@ function SidebarContent({
       {/* Footer */}
       <div className="flex-shrink-0 border-t border-white/[0.06] p-2">
         <button
-          onClick={onManageWorkspaces}
+          onClick={() => { onManageWorkspaces(); onMobileClose(); }}
           title={!isExpanded ? 'Settings' : undefined}
           className={`flex w-full items-center rounded-lg text-[#7f8da3] transition-colors hover:bg-white/[0.04] hover:text-white ${
-            isExpanded ? 'gap-2.5 px-2 py-1.5' : 'justify-center p-2'
+            isExpanded ? 'min-h-11 gap-2.5 px-2 py-2 lg:min-h-0 lg:py-1.5' : 'justify-center p-2'
           }`}
         >
           <Settings className="h-4 w-4 flex-shrink-0" />
@@ -156,7 +156,7 @@ export default function WorkspaceSidebar(props: Props) {
       {/* Mobile overlay */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-black/70 lg:hidden"
+          className="fixed inset-0 z-[70] bg-black/70 opacity-100 backdrop-blur-sm transition-opacity duration-300 lg:hidden"
           onClick={onMobileClose}
         />
       )}
@@ -172,7 +172,7 @@ export default function WorkspaceSidebar(props: Props) {
 
       {/* Mobile drawer */}
       <aside
-        className={`fixed inset-y-0 left-0 z-[75] flex w-[200px] flex-col border-r border-white/[0.06] sidebar-surface transition-transform duration-200 lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-[75] flex w-[min(84vw,280px)] flex-col border-r border-white/[0.06] sidebar-surface transition-transform duration-300 ease-out lg:hidden ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

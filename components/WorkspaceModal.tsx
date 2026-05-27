@@ -22,6 +22,17 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
   const [color, setColor] = useState(workspace?.color ?? WORKSPACE_COLORS[0]);
   const [emoji, setEmoji] = useState(workspace?.emoji ?? '🏢');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [professionalProfiles, setProfessionalProfiles] = useState({
+    linkedIn: workspace?.professionalProfiles?.linkedIn ?? '',
+    instagram: workspace?.professionalProfiles?.instagram ?? '',
+    tiktok: workspace?.professionalProfiles?.tiktok ?? '',
+    facebook: workspace?.professionalProfiles?.facebook ?? '',
+    x: workspace?.professionalProfiles?.x ?? '',
+    pinterest: workspace?.professionalProfiles?.pinterest ?? '',
+    substack: workspace?.professionalProfiles?.substack ?? '',
+    website: workspace?.professionalProfiles?.website ?? '',
+    whatsapp: workspace?.professionalProfiles?.whatsapp ?? '',
+  });
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -31,7 +42,11 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
 
   const handleSave = () => {
     if (!name.trim()) return;
-    onSave({ name: name.trim(), description: description.trim(), industry, color, emoji });
+    onSave({ name: name.trim(), description: description.trim(), industry, color, emoji, professionalProfiles });
+  };
+
+  const updateProfile = (key: keyof typeof professionalProfiles, value: string) => {
+    setProfessionalProfiles((current) => ({ ...current, [key]: value }));
   };
 
   return (
@@ -39,7 +54,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
     <div className="app-modal-backdrop" onClick={onClose} />
     <div className="app-modal-shell">
       <div
-        className="app-modal-panel w-full max-w-md rounded-2xl overflow-hidden"
+        className="app-modal-panel w-full max-w-2xl rounded-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -145,6 +160,39 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
                 </option>
               ))}
             </select>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-white/55">Professional Profiles</p>
+              <p className="mt-1 text-xs leading-5 text-white/35">
+                Optional links and handles for share captions, contact details, and future social integrations.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[
+                ['linkedIn', 'LinkedIn profile'],
+                ['instagram', 'Instagram handle'],
+                ['tiktok', 'TikTok handle'],
+                ['facebook', 'Facebook page'],
+                ['x', 'X handle'],
+                ['pinterest', 'Pinterest profile'],
+                ['substack', 'Substack URL'],
+                ['website', 'Website'],
+                ['whatsapp', 'WhatsApp business number'],
+              ].map(([key, label]) => (
+                <label key={key} className="space-y-1">
+                  <span className="text-[0.68rem] font-medium uppercase tracking-wider text-white/45">{label}</span>
+                  <input
+                    type="text"
+                    value={professionalProfiles[key as keyof typeof professionalProfiles]}
+                    onChange={(e) => updateProfile(key as keyof typeof professionalProfiles, e.target.value)}
+                    className="app-field w-full rounded-lg px-3 py-2.5 text-sm placeholder-white/25 focus:outline-none focus:border-cyan-500/50 transition-colors"
+                    placeholder={key === 'whatsapp' ? '+27...' : key === 'website' || key === 'substack' ? 'https://...' : '@profile or URL'}
+                  />
+                </label>
+              ))}
+            </div>
           </div>
         </div>
 

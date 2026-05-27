@@ -62,6 +62,7 @@ export default function ThemeToggle() {
   return (
     <div
       ref={menuRef}
+      data-tour="theme-toggle"
       className="theme-toggle-shell fixed right-3 top-3 z-[100] sm:right-4 sm:top-4"
     >
       <div className="relative">

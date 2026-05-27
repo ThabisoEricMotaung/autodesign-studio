@@ -1,8 +1,12 @@
 'use client';
 
-import { createContext, useCallback, useContext, useState, useRef, useEffect, type CSSProperties, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useState, useRef, useEffect, type CSSProperties, type ElementType, type RefObject } from 'react';
 import { toPng } from 'html-to-image';
 import jsPDF from 'jspdf';
+import {
+  Copy, Download, ExternalLink, Globe, MessageCircle,
+  Music2, Pin, Send, Share2, X,
+} from 'lucide-react';
 import DarkDropdown from './DarkDropdown';
 import CanvasToolbar, { type CanvasTextStyle, type CanvasStyleMap, type CanvasElementType } from './CanvasToolbar';
 import CampaignGenerator from './CampaignGenerator';
@@ -35,6 +39,18 @@ export interface BrandKit {
   visualStyle?: string;
   industry?: string;
 }
+
+export type ProfessionalProfiles = {
+  linkedIn?: string;
+  instagram?: string;
+  tiktok?: string;
+  facebook?: string;
+  x?: string;
+  pinterest?: string;
+  substack?: string;
+  website?: string;
+  whatsapp?: string;
+};
 
 type LayoutTarget = 'logo' | 'headline' | 'details' | 'cta' | 'image' | 'supportImage';
 type LayerTarget = LayoutTarget | 'shape';
@@ -1020,7 +1036,239 @@ function DraggableControl({
   );
 }
 
-export default function FlyerEditor({ initialData, loading, template = 'default', brandKit, onBrandKitChange, onTemplateChange, userEmail, generatorContext, projectToOpen, onSaveProject, workspaceId }: {
+type SharePlatform = {
+  id: string;
+  name: string;
+  icon: ElementType;
+  kind: 'direct' | 'workflow';
+  note?: string;
+  makeUrl?: (link: string, caption: string) => string;
+};
+
+const SHARE_PLATFORMS: SharePlatform[] = [
+  {
+    id: 'linkedin',
+    name: 'LinkedIn',
+    icon: Globe,
+    kind: 'direct',
+    makeUrl: (link) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link)}`,
+  },
+  {
+    id: 'x',
+    name: 'X/Twitter',
+    icon: Share2,
+    kind: 'direct',
+    makeUrl: (link, caption) => `https://twitter.com/intent/tweet?url=${encodeURIComponent(link)}&text=${encodeURIComponent(caption)}`,
+  },
+  {
+    id: 'facebook',
+    name: 'Facebook',
+    icon: Globe,
+    kind: 'direct',
+    makeUrl: (link) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`,
+  },
+  {
+    id: 'pinterest',
+    name: 'Pinterest',
+    icon: Pin,
+    kind: 'direct',
+    makeUrl: (link, caption) => `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(link)}&description=${encodeURIComponent(caption)}`,
+  },
+  {
+    id: 'whatsapp',
+    name: 'WhatsApp',
+    icon: MessageCircle,
+    kind: 'direct',
+    makeUrl: (link, caption) => `https://wa.me/?text=${encodeURIComponent(`${caption}\n${link}`)}`,
+  },
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    icon: Share2,
+    kind: 'workflow',
+    note: 'Browser posting is limited. Download the asset and copy the caption for Instagram.',
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    icon: Music2,
+    kind: 'workflow',
+    note: 'Direct browser posting is limited. Download the asset and paste the caption in TikTok.',
+  },
+  {
+    id: 'substack',
+    name: 'Substack',
+    icon: Send,
+    kind: 'workflow',
+    note: 'Copy the caption and share link into your Substack draft.',
+  },
+];
+
+function ShareModal({
+  open,
+  onClose,
+  shareLink,
+  caption,
+  publicShareEnabled,
+  onTogglePublic,
+  onCopy,
+  onDownload,
+  copyStatus,
+  profiles,
+}: {
+  open: boolean;
+  onClose: () => void;
+  shareLink: string;
+  caption: string;
+  publicShareEnabled: boolean;
+  onTogglePublic: (enabled: boolean) => void;
+  onCopy: (value: string, label: string) => void;
+  onDownload: () => void;
+  copyStatus: string;
+  profiles?: ProfessionalProfiles;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="share-modal-layer" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+      <div className="share-modal-backdrop" onClick={onClose} />
+      <div className="share-modal-card">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <span className="share-modal-badge">Share system</span>
+            <h2 id="share-modal-title" className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">Share your design</h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
+              Create a share workflow for this asset. Public links are off by default until you enable them.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close share modal" className="share-modal-close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_0.9fr]">
+          <section className="share-modal-section">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-950">Shareable link</p>
+                <p className="mt-1 text-xs leading-5 text-slate-500">Future public pages will resolve at /share/[projectId].</p>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={publicShareEnabled}
+                  onChange={(event) => onTogglePublic(event.currentTarget.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-cyan-500 focus:ring-cyan-400"
+                />
+                Public link
+              </label>
+            </div>
+            <div className="mt-3 flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/60 p-2">
+              <Globe className="h-4 w-4 flex-shrink-0 text-cyan-700" />
+              <span className="min-w-0 flex-1 truncate text-xs text-slate-600">{publicShareEnabled ? shareLink : 'Private until public link is enabled'}</span>
+              <button
+                type="button"
+                onClick={() => onCopy(shareLink, 'Share link')}
+                disabled={!publicShareEnabled}
+                className="share-mini-button disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </button>
+            </div>
+          </section>
+
+          <section className="share-modal-section">
+            <p className="text-sm font-semibold text-slate-950">Caption</p>
+            <p className="mt-2 whitespace-pre-line rounded-2xl border border-slate-200/80 bg-white/60 p-3 text-sm leading-6 text-slate-600">{caption}</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <button type="button" onClick={() => onCopy(caption, 'Caption')} className="share-action-button">
+                <Copy className="h-4 w-4" />
+                Copy caption
+              </button>
+              <button type="button" onClick={onDownload} className="share-action-button">
+                <Download className="h-4 w-4" />
+                Download asset
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <section className="share-modal-section mt-4">
+          <p className="text-sm font-semibold text-slate-950">Social channels</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {SHARE_PLATFORMS.map((platform) => {
+              const Icon = platform.icon;
+              const disabledDirect = platform.kind === 'direct' && !publicShareEnabled;
+              return (
+                <button
+                  key={platform.id}
+                  type="button"
+                  onClick={() => {
+                    if (platform.kind === 'direct' && platform.makeUrl && publicShareEnabled) {
+                      window.open(platform.makeUrl(shareLink, caption), '_blank', 'noopener,noreferrer');
+                    } else {
+                      onCopy(`${caption}\n${publicShareEnabled ? shareLink : ''}`.trim(), `${platform.name} workflow`);
+                    }
+                  }}
+                  disabled={disabledDirect}
+                  className="share-platform-button disabled:cursor-not-allowed disabled:opacity-45"
+                  title={platform.note}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{platform.name}</span>
+                  {platform.kind === 'direct' ? <ExternalLink className="ml-auto h-3.5 w-3.5 opacity-60" /> : <Copy className="ml-auto h-3.5 w-3.5 opacity-60" />}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-xs leading-5 text-slate-500">
+            Instagram, TikTok, and Substack use a download plus copy-caption workflow until direct integrations are added.
+          </p>
+        </section>
+
+        <section className="share-modal-section mt-4">
+          <p className="text-sm font-semibold text-slate-950">Professional profile context</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[
+              profiles?.linkedIn && `LinkedIn: ${profiles.linkedIn}`,
+              profiles?.instagram && `Instagram: ${profiles.instagram}`,
+              profiles?.tiktok && `TikTok: ${profiles.tiktok}`,
+              profiles?.facebook && `Facebook: ${profiles.facebook}`,
+              profiles?.x && `X: ${profiles.x}`,
+              profiles?.pinterest && `Pinterest: ${profiles.pinterest}`,
+              profiles?.substack && `Substack: ${profiles.substack}`,
+              profiles?.website && `Website: ${profiles.website}`,
+              profiles?.whatsapp && `WhatsApp: ${profiles.whatsapp}`,
+            ].filter(Boolean).map((item) => (
+              <span key={item} className="rounded-full border border-slate-200/80 bg-white/55 px-3 py-1 text-xs font-medium text-slate-600">{item}</span>
+            ))}
+            {!profiles || Object.values(profiles).every((value) => !value) ? (
+              <span className="text-xs text-slate-500">Add profiles in Workspace Settings to prefill future sharing workflows.</span>
+            ) : null}
+          </div>
+        </section>
+
+        {copyStatus && (
+          <div className="mt-4 rounded-2xl border border-cyan-200/70 bg-cyan-50/80 px-4 py-3 text-sm font-semibold text-cyan-900">
+            {copyStatus}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function FlyerEditor({ initialData, loading, template = 'default', brandKit, onBrandKitChange, onTemplateChange, userEmail, generatorContext, projectToOpen, onSaveProject, workspaceId, professionalProfiles }: {
   initialData?: Partial<FlyerData>;
   loading?: boolean;
   template?: FlyerTemplate;
@@ -1032,6 +1280,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   projectToOpen?: SavedProject | null;
   onSaveProject?: (project: SavedProject) => void;
   workspaceId?: string;
+  professionalProfiles?: ProfessionalProfiles;
 }) {
   const initialSnapshot: EditorSnapshot = {
   data: {
@@ -1068,6 +1317,9 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const [toastMessage, setToastMessage] = useState('');
   const [projectName, setProjectName] = useState('');
   const [savedProjects, setSavedProjects] = useState<SavedProject[]>([]);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [publicShareEnabled, setPublicShareEnabled] = useState(false);
+  const [shareCopyStatus, setShareCopyStatus] = useState('');
   const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [previewCaptureSize, setPreviewCaptureSize] = useState(() => ({
@@ -1084,11 +1336,32 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const exportFlyerRef = useRef<HTMLDivElement>(null);
   const imageUploadRef = useRef<HTMLInputElement>(null);
   const supportImageUploadRef = useRef<HTMLInputElement>(null);
+  const shareProjectIdRef = useRef(projectToOpen?.id ?? createProjectId());
   const editStartSnapshotRef = useRef<EditorSnapshot | null>(null);
   const initialDataKeyRef = useRef(getInitialDataKey(initialData));
   const presentRef = useRef(history.present);
   const { present } = history;
   const { data, brandKit: activeBrandKit, layout, layers, template: activeTemplate, exportFormat, preferences } = present;
+  const shareProjectId = projectToOpen?.id ?? shareProjectIdRef.current;
+  const sharePath = `/share/${shareProjectId}`;
+  const shareLink = typeof window !== 'undefined' ? `${window.location.origin}${sharePath}` : sharePath;
+  const shareBusinessName = activeBrandKit.businessName || data.header || 'AutoDesign Studio';
+  const shareCaptionBase = [
+    data.headline || data.header || 'New creative campaign',
+    data.details,
+    data.cta ? `${data.cta}.` : '',
+  ].filter(Boolean).join(' ');
+  const shareHashtags = [
+    shareBusinessName,
+    activeBrandKit.industry,
+    'AutoDesignStudio',
+    'CreativeCampaign',
+  ]
+    .filter(Boolean)
+    .map((value) => `#${String(value).replace(/[^a-zA-Z0-9]/g, '')}`)
+    .slice(0, 4)
+    .join(' ');
+  const shareCaption = `${shareCaptionBase}\n\n${shareHashtags}${professionalProfiles?.website ? `\n${professionalProfiles.website}` : ''}`.trim();
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -1099,6 +1372,21 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const showInlineError = useCallback((message: string) => {
     setToastMessage(message);
   }, []);
+
+  const copyToClipboard = useCallback(async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setShareCopyStatus(`${label} copied`);
+    } catch {
+      setShareCopyStatus(`Copy failed. Select and copy the ${label.toLowerCase()} manually.`);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!shareCopyStatus) return;
+    const timeout = window.setTimeout(() => setShareCopyStatus(''), 2400);
+    return () => window.clearTimeout(timeout);
+  }, [shareCopyStatus]);
 
   useEffect(() => {
     if (!canvasMode) return;
@@ -3315,7 +3603,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           />
 
           {/* Export Panel */}
-          <div className="relative rounded-2xl border border-amber-200/10 bg-[linear-gradient(135deg,rgba(15,23,42,0.64),rgba(69,26,3,0.22))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
+          <div className="relative rounded-2xl border border-amber-200/10 bg-[linear-gradient(135deg,rgba(15,23,42,0.64),rgba(69,26,3,0.22))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl" data-tour="export-tools">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">X</span> Export Options</h3>
 
             {/* Format Selector */}
@@ -3342,31 +3630,42 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               <button
                 onClick={exportPNG}
                 disabled={exportFormatMenuOpen}
-                className="rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
+                className="min-h-11 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
               >
                 Download PNG
               </button>
               <button
                 onClick={exportPDF}
                 disabled={exportFormatMenuOpen}
-                className="rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
+                className="min-h-11 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
               >
                 Download PDF
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setShareModalOpen(true)}
+              disabled={exportFormatMenuOpen}
+              className={`mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-cyan-200/20 bg-cyan-200/10 px-4 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-200/15 ${
+                exportFormatMenuOpen ? 'pointer-events-none translate-y-1 opacity-0' : 'opacity-100'
+              }`}
+            >
+              <Share2 className="h-4 w-4" />
+              Share design
+            </button>
           </div>
         </div>
         </div>
 
         {/* Preview Panel */}
-        <div className="min-w-0 max-w-full xl:sticky xl:top-4">
+        <div className="min-w-0 max-w-full xl:sticky xl:top-4" data-tour="manual-editing">
           <div className="rounded-2xl border border-white/10 bg-[linear-gradient(145deg,rgba(15,23,42,0.72),rgba(17,24,39,0.54))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-cyan-300/10 text-xs text-cyan-100">P</span> Live Preview</h3>
               <button
                 type="button"
                 onClick={() => { setCanvasMode((m) => !m); if (canvasMode) setCanvasSelectedEl(null); }}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                className={`flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition sm:min-h-0 sm:py-1 ${
                   canvasMode
                     ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.2)]'
                     : 'border-white/15 bg-white/8 text-slate-300 hover:bg-white/[0.12] hover:text-white'
@@ -3475,6 +3774,18 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           {renderFlyerContent(exportFlyerRef, true)}
         </div>
       </div>
+      <ShareModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        shareLink={shareLink}
+        caption={shareCaption}
+        publicShareEnabled={publicShareEnabled}
+        onTogglePublic={setPublicShareEnabled}
+        onCopy={copyToClipboard}
+        onDownload={() => { void exportPNG(); }}
+        copyStatus={shareCopyStatus}
+        profiles={professionalProfiles}
+      />
     </div>
   );
 }

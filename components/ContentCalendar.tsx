@@ -490,9 +490,9 @@ function WeeklyView({
       {weeks.map((weekDates, wi) => (
         <div key={wi} className="calendar-week-block rounded-2xl p-4">
           <div className="section-kicker mb-3">Week {wi + 1}</div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+          <div className="mobile-card-carousel grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
             {weekDates.map((date) => (
-              <div key={date} className="space-y-2">
+              <div key={date} className="mobile-carousel-card space-y-2">
                 <div className="text-xs text-slate-500 text-center pb-1.5 border-b border-white/[0.06] mb-1">
                   {new Date(date + 'T12:00:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })}
                 </div>
@@ -641,14 +641,15 @@ function FlowView({
             {phaseData?.focus && (
               <p className="text-white/40 text-xs mb-3 italic">{phaseData.focus}</p>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+            <div className="mobile-card-carousel grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
               {phaseItems.map((item) => (
-                <ContentCard
-                  key={item.id}
-                  item={item}
-                  onClick={() => onSelect(item)}
-                  onGenerateAsset={onGenerateAsset}
-                />
+                <div key={item.id} className="mobile-carousel-card">
+                  <ContentCard
+                    item={item}
+                    onClick={() => onSelect(item)}
+                    onGenerateAsset={onGenerateAsset}
+                  />
+                </div>
               ))}
             </div>
           </div>
@@ -773,7 +774,7 @@ function CampaignHeader({
 
   return (
     <div className="mb-6">
-      <div className="flex items-start justify-between mb-4">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-xl font-bold text-white">{data.campaignName}</h2>
           <p className="text-sm text-white/50 mt-0.5">{data.theme}</p>
@@ -787,17 +788,17 @@ function CampaignHeader({
         </div>
         <button
           onClick={onReset}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-400 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] hover:border-white/[0.15] rounded-lg transition-all"
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.04] px-3 py-2 text-xs text-slate-400 transition-all hover:border-white/[0.15] hover:bg-white/[0.08] hover:text-white"
         >
           <RefreshCw className="w-3 h-3" /> New Campaign
         </button>
       </div>
-      <div className="flex items-center gap-1 tab-bar-glass rounded-xl p-1 w-fit">
+      <div className="scroll-x-safe flex w-full items-center gap-1 rounded-xl p-1 tab-bar-glass sm:w-fit">
         {VIEWS.map((v) => (
           <button
             key={v.id}
             onClick={() => onViewChange(v.id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
               view === v.id
                 ? 'bg-white/12 text-white shadow-sm ring-1 ring-white/10'
                 : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
@@ -863,9 +864,9 @@ export default function ContentCalendar({
   }, []);
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="flex h-full min-w-0 flex-col" data-tour="content-calendar">
       {phase === 'setup' && (
-        <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto p-3 sm:flex sm:items-center sm:justify-center sm:p-6">
           <div className="w-full">
             {error && (
               <div className="max-w-2xl mx-auto mb-4 px-4 py-3 bg-red-500/[0.08] border border-red-500/20 rounded-xl text-red-300 text-sm backdrop-blur-xl shadow-[0_4px_16px_rgba(239,68,68,0.08)]">
@@ -884,7 +885,7 @@ export default function ContentCalendar({
       )}
 
       {phase === 'calendar' && calendarData && (
-        <div className="flex-1 flex flex-col min-h-0 p-4 md:p-6 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-0 sm:p-4 md:p-6">
           <CampaignHeader
             data={calendarData}
             view={view}
