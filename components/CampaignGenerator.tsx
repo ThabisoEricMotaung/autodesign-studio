@@ -1,8 +1,12 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import type { BrandKit } from './FlyerEditor';
+import { getShare, setShareVisibility, shareUrl, upsertShare } from '@/lib/shareStorage';
+import type { CSSProperties } from 'react';
+import { Copy, Download, Link2, Share2, X } from 'lucide-react';
+import { SOCIAL_PLATFORMS } from '@/components/SocialPlatformIcons';
 
 type CampaignData = {
   header: string;
@@ -38,6 +42,7 @@ type CampaignAsset = CampaignFormat & {
   eyebrow: string;
 };
 
+
 type CampaignArtworkProps = {
   format: CampaignAsset;
   brandKit: BrandKit;
@@ -59,6 +64,17 @@ const CAMPAIGN_FORMATS: CampaignFormat[] = [
   { id: 'print-poster', name: 'Print Poster', useCase: 'High-res print poster', width: 1748, height: 2480, previewWidth: 155, strategy: 'poster' },
   { id: 'mobile-promo-card', name: 'Mobile Promo Card', useCase: 'In-app mobile ad', width: 1080, height: 1350, previewWidth: 190, strategy: 'card' },
 ];
+
+const PREMIUM_FORMATS = [
+  'Animated GIF',
+  'Short video/Reel',
+  '3D animated promo',
+  'Motion poster',
+  'Story animation',
+  'Logo reveal',
+  'Event countdown animation',
+];
+
 
 const FONT_STACKS: Record<string, string> = {
   modern: 'var(--font-geist-sans), Inter, Arial, Helvetica, sans-serif',
@@ -175,6 +191,7 @@ function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = fals
         style={{
           aspectRatio: `${format.width} / ${format.height}`,
           fontFamily: brandFont,
+          containerType: 'inline-size',
         }}
       >
         {imageSrc ? (
@@ -184,21 +201,21 @@ function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = fals
         )}
         <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(2,6,23,0.86),rgba(2,6,23,0.18)_48%,rgba(2,6,23,0.82))]" />
         <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${brandKit.primaryColor}4d, transparent 38%, ${brandKit.accentColor}3d)` }} />
-        <div className="absolute inset-0 flex flex-col justify-between p-[7%]">
+        <div className="absolute inset-0 flex flex-col justify-between gap-[3cqw] p-[clamp(0.65rem,6cqw,1.4rem)]">
           <div>
-            <p className="text-[clamp(0.55rem,2.2vw,0.75rem)] font-semibold uppercase tracking-[0.16em] text-white/75">{format.eyebrow}</p>
-            <h4 className="mt-[5%] max-w-[92%] text-[clamp(1.4rem,7vw,2.8rem)] font-black uppercase leading-[0.9] text-white">
+            <p className="text-[clamp(0.48rem,3.1cqw,0.75rem)] font-semibold uppercase tracking-[0.12em] text-white/75">{format.eyebrow}</p>
+            <h4 className="mt-[4cqw] max-w-[94%] text-[clamp(1rem,9.5cqw,2.4rem)] font-black uppercase leading-[0.9] text-white">
               {format.headline}
             </h4>
-            <p className="mt-[5%] max-w-[88%] text-[clamp(0.72rem,2.8vw,1rem)] font-medium leading-[1.35] text-white/80">
+            <p className="mt-[4cqw] max-w-[92%] text-[clamp(0.58rem,4cqw,0.92rem)] font-medium leading-[1.28] text-white/80">
               {format.details}
             </p>
           </div>
           <div className="flex items-end justify-between gap-3">
-            <span className="rounded-full px-4 py-2 text-[clamp(0.65rem,2.5vw,0.9rem)] font-black uppercase text-slate-950" style={{ backgroundColor: brandKit.accentColor }}>
+            <span className="rounded-full px-[clamp(0.65rem,4cqw,1rem)] py-[clamp(0.35rem,2cqw,0.5rem)] text-[clamp(0.54rem,3.4cqw,0.86rem)] font-black uppercase text-slate-950" style={{ backgroundColor: brandKit.accentColor }}>
               {format.cta}
             </span>
-            <span className="text-[clamp(0.55rem,2vw,0.75rem)] font-semibold uppercase tracking-[0.16em] text-white/55">
+            <span className="text-[clamp(0.45rem,2.6cqw,0.72rem)] font-semibold uppercase tracking-[0.12em] text-white/55">
               {format.width}x{format.height}
             </span>
           </div>
@@ -272,6 +289,9 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
   const [regeneratedFormats, setRegeneratedFormats] = useState<Record<string, number>>({});
   const [exporting, setExporting] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState('');
+  const [shareFormatId, setShareFormatId] = useState<string | null>(null);
+  const [sharePublicEnabled, setSharePublicEnabled] = useState(false);
+  const [nativeShareAvailable, setNativeShareAvailable] = useState(false);
   const exportRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const imageSrc = data.finalImageSrc || data.imageUrl || data.generatedImage;
   const brandName = brandKit.businessName || data.header || 'AutoDesign Campaign';
@@ -301,6 +321,10 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
     const timeout = window.setTimeout(() => setToastMessage(''), 6000);
     return () => window.clearTimeout(timeout);
   }, [toastMessage]);
+
+  useEffect(() => {
+    setNativeShareAvailable(Boolean(typeof navigator !== 'undefined' && navigator.share));
+  }, []);
 
   const captureFormat = async (formatId: string) => {
     const node = exportRefs.current[formatId];
@@ -362,6 +386,46 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
     setRegeneratedFormats((current) => ({ ...current, [formatId]: (current[formatId] ?? 0) + 1 }));
     setActiveFormat(formatId);
   };
+
+  const copyText = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setToastMessage(`${label} copied.`);
+    } catch {
+      setToastMessage(`Could not copy ${label.toLowerCase()}. You can select and copy it manually.`);
+    }
+  };
+
+  const shareFormat = campaign.find((format) => format.id === shareFormatId) ?? null;
+  const shareProjectId = `${toSlug(brandName)}-${shareFormat?.id ?? 'campaign'}`;
+  const sharePath = `/share/${shareProjectId}`;
+  const shareLink = shareUrl(shareProjectId);
+  const shareCaption = shareFormat
+    ? `${shareFormat.headline}\n\n${shareFormat.details}\n\n${shareFormat.cta}`.trim()
+    : '';
+
+
+  const syncCampaignShare = (visibility: 'private' | 'public' = sharePublicEnabled ? 'public' : 'private') => {
+    if (!shareFormat) return null;
+    return upsertShare({
+      id: shareProjectId,
+      visibility,
+      title: shareFormat.name,
+      caption: shareCaption,
+      cta: shareFormat.cta,
+      businessName: brandName,
+      imageUrl: imageSrc,
+      accentColor: brandKit.accentColor,
+      sourceType: 'campaign',
+    });
+  };
+
+  useEffect(() => {
+    if (!shareFormat) return;
+    const existing = getShare(shareProjectId);
+    setSharePublicEnabled(existing?.visibility === 'public');
+    if (!existing) syncCampaignShare('private');
+  }, [shareFormatId]);
 
   return (
     <div className="rounded-2xl border border-cyan-300/15 bg-[linear-gradient(135deg,rgba(15,23,42,0.72),rgba(8,47,73,0.42))] p-3 shadow-[0_18px_45px_rgba(15,23,42,0.24)] backdrop-blur-3xl sm:p-4 xl:col-span-2">
@@ -430,7 +494,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
                   }}
                   className="campaign-stable-button"
                 >
-                  Regenerate
+                  Try another version
                 </button>
                 <button
                   type="button"
@@ -442,9 +506,172 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
                 >
                   {exporting === format.id ? 'Exporting...' : 'Download'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveFormat(format.id);
+                    setShareFormatId(format.id);
+                  }}
+                  className="campaign-stable-button"
+                >
+                  Share
+                </button>
               </div>
             </article>
           ))}
+
+          <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h4 className="text-sm font-semibold text-white">Premium formats</h4>
+                <p className="mt-1 text-xs leading-5 text-slate-400">Prepared for future upgrades. These formats are not available yet.</p>
+              </div>
+              <span className="w-max rounded-full border border-amber-300/25 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-100">Coming soon</span>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {PREMIUM_FORMATS.map((format) => (
+                <div key={format} className="rounded-xl border border-white/10 bg-slate-950/35 px-3 py-2">
+                  <p className="text-sm font-semibold text-slate-100">{format}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">Premium format</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {shareFormat && (
+        <div className="share-modal-layer" role="dialog" aria-modal="true" aria-labelledby="campaign-share-title">
+          <div className="share-modal-backdrop" onClick={() => setShareFormatId(null)} />
+          <div className="share-modal-card">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <span className="share-modal-badge">Share format</span>
+                <h2 id="campaign-share-title" className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">{shareFormat.name}</h2>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                  Download the design, copy the caption, or open a platform. Public share pages are prepared for {sharePath}.
+                </p>
+              </div>
+              <button type="button" onClick={() => setShareFormatId(null)} className="share-modal-close" aria-label="Close share modal">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <section className="share-modal-section mt-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-950">Public link</p>
+                  <p className="mt-1 text-xs text-slate-500">{sharePublicEnabled ? shareLink : 'Private until public link is enabled'}</p>
+                </div>
+                <label className="share-toggle-label">
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={sharePublicEnabled}
+                    onChange={(event) => {
+                      const enabled = event.currentTarget.checked;
+                      setSharePublicEnabled(enabled);
+                      if (getShare(shareProjectId)) {
+                        setShareVisibility(shareProjectId, enabled ? 'public' : 'private');
+                      } else {
+                        syncCampaignShare(enabled ? 'public' : 'private');
+                      }
+                    }}
+                  />
+                  <span className="share-toggle-track" data-checked={sharePublicEnabled ? '' : undefined}>
+                    <span className="share-toggle-thumb" />
+                  </span>
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="share-action-chip disabled:cursor-not-allowed" disabled={!sharePublicEnabled} onClick={() => copyText(shareLink, 'Share link')}>
+                  <Link2 className="h-3.5 w-3.5" />
+                  Copy link
+                </button>
+                <button type="button" className="share-action-chip" onClick={() => void downloadFormat(shareFormat.id)}>
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </button>
+                <button type="button" className="share-action-chip" onClick={() => copyText(shareCaption, 'Caption')}>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy caption
+                </button>
+                {nativeShareAvailable && (
+                  <button
+                    type="button"
+                    className="share-action-chip share-action-chip--accent disabled:cursor-not-allowed"
+                    disabled={!sharePublicEnabled}
+                    onClick={() => { void navigator.share({ title: shareFormat.name, text: shareCaption, url: shareLink }); }}
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    Share via device
+                  </button>
+                )}
+              </div>
+              <p className="mt-3 whitespace-pre-line rounded-2xl border border-slate-200/80 bg-white/60 p-3 text-sm leading-6 text-slate-600">{shareCaption}</p>
+            </section>
+
+            <section className="share-modal-section mt-4">
+              <p className="mb-3 text-sm font-semibold text-slate-900">Share directly</p>
+              <div className="share-platform-grid">
+                {SOCIAL_PLATFORMS.filter((pl) => pl.kind === 'direct').map((platform) => {
+                  const Icon = platform.Icon;
+                  return (
+                    <button
+                      key={platform.id}
+                      type="button"
+                      disabled={!sharePublicEnabled}
+                      onClick={() => window.open(platform.makeUrl!(shareLink, shareCaption), '_blank', 'noopener,noreferrer')}
+                      className="share-platform-card disabled:cursor-not-allowed"
+                      style={{ '--platform-color': platform.color } as CSSProperties}
+                      title={sharePublicEnabled ? 'Share to ' + platform.name : 'Enable public link first'}
+                    >
+                      <span className="share-platform-card-icon"><Icon className="h-5 w-5" /></span>
+                      <span className="share-platform-card-name">{platform.name}</span>
+                      <span className="share-platform-card-action">{platform.actionLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {!sharePublicEnabled && (
+                <p className="mt-2 text-xs text-slate-400">Enable the public link above to unlock social sharing.</p>
+              )}
+            </section>
+
+            <section className="share-modal-section mt-4">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-slate-900">App-based workflow</p>
+                <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-amber-600">Manual step</span>
+              </div>
+              <p className="mb-3 text-xs leading-5 text-slate-500">Download the design, copy the caption, then open the app to post.</p>
+              <div className="share-platform-grid">
+                {SOCIAL_PLATFORMS.filter((pl) => pl.kind === 'workflow').map((platform) => {
+                  const Icon = platform.Icon;
+                  return (
+                    <button
+                      key={platform.id}
+                      type="button"
+                      onClick={() => {
+                        void copyText(shareCaption, platform.name + ' caption');
+                        if (platform.openUrl) window.open(platform.openUrl, '_blank', 'noopener,noreferrer');
+                      }}
+                      className="share-platform-card"
+                      style={{ '--platform-color': platform.color } as CSSProperties}
+                      title={'Copy caption and open ' + platform.name}
+                    >
+                      <span className="share-platform-card-icon"><Icon className="h-5 w-5" /></span>
+                      <span className="share-platform-card-name">{platform.name}</span>
+                      <span className="share-platform-card-action">{platform.actionLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {toastMessage && (
+              <div className="share-copy-toast" role="status" aria-live="polite">{toastMessage}</div>
+            )}
+          </div>
         </div>
       )}
 

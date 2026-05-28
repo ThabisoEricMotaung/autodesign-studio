@@ -1,16 +1,19 @@
-'use client';
+﻿'use client';
 
 import { createContext, useCallback, useContext, useState, useRef, useEffect, type CSSProperties, type ElementType, type RefObject } from 'react';
 import { toPng } from 'html-to-image';
 import jsPDF from 'jspdf';
 import {
-  Copy, Download, ExternalLink, Globe, MessageCircle,
-  Music2, Pin, Send, Share2, X,
+  Copy, Download, Link2, Share2, X,
 } from 'lucide-react';
 import DarkDropdown from './DarkDropdown';
 import CanvasToolbar, { type CanvasTextStyle, type CanvasStyleMap, type CanvasElementType } from './CanvasToolbar';
 import CampaignGenerator from './CampaignGenerator';
+import MotionStudio from './MotionStudio';
+import CollaborationWorkspace from './CollaborationWorkspace';
 import { type GeneratorContext, loadProjects as loadProjectsFromStorage, persistProjects as persistProjectsToStorage, MAX_PROJECTS } from '@/lib/projects';
+import { getShare, setShareVisibility, shareUrl, upsertShare } from '@/lib/shareStorage';
+import { SOCIAL_PLATFORMS } from '@/components/SocialPlatformIcons';
 
 interface FlyerData {
   header: string;
@@ -163,6 +166,7 @@ export type SavedProject = {
 
 type ImageFitMode = 'cover' | 'contain' | 'stretch';
 type EnhancementAction = 'improve-text' | 'headline' | 'cta' | 'background' | 'variations';
+type EditorWorkspaceTab = 'design' | 'motion' | 'collaboration';
 
 type EnhancementSuggestion = {
   id: string;
@@ -396,10 +400,10 @@ const LAYER_CONTROLS: Array<{ layer: LayerTarget; label: string }> = [
   { layer: 'cta', label: 'CTA' },
 ];
 const REGENERATION_CONTROLS: Array<{ section: RegenerationTarget; label: string }> = [
-  { section: 'headline', label: 'Regenerate Headline' },
-  { section: 'details', label: 'Regenerate Details' },
-  { section: 'cta', label: 'Regenerate CTA' },
-  { section: 'image', label: 'Regenerate Image' },
+  { section: 'headline', label: 'Rewrite Headline' },
+  { section: 'details', label: 'Improve Details' },
+  { section: 'cta', label: 'Refresh CTA' },
+  { section: 'image', label: 'Remake Image' },
 ];
 const ENHANCEMENT_CONTROLS: Array<{ action: EnhancementAction; label: string }> = [
   { action: 'improve-text', label: 'Improve Text' },
@@ -529,7 +533,7 @@ const IMAGE_PLACEHOLDER_RATIO_BY_FORMAT: Record<ExportFormat, number> = {
   'a4-poster': 0.28,
 };
 
-const TEXT_FIT_CLASS = 'min-w-0 max-w-full whitespace-normal break-words [overflow-wrap:anywhere] hyphens-auto';
+const TEXT_FIT_CLASS = 'min-w-0 max-w-full whitespace-normal break-normal [overflow-wrap:normal] hyphens-manual';
 
 const toPx = (value: number) => `${Math.round(value)}px`;
 
@@ -656,7 +660,6 @@ const captureFlyerTypographyVars = (element: HTMLElement) => (
     return values;
   }, {})
 );
-
 const restoreFlyerTypographyVars = (element: HTMLElement, values: Record<string, string>) => {
   TYPOGRAPHY_VAR_NAMES.forEach((name) => {
     if (values[name]) {
@@ -809,6 +812,12 @@ const getProjectSource = (snapshot: EditorSnapshot, explicitSource?: SavedProjec
   if (explicitSource) return explicitSource;
   if (snapshot.data.importedImageUrl) return 'edited';
   return snapshot.data.sourcePrompt ? 'AI-generated' : 'manual';
+};
+
+const getProjectSourceLabel = (source: SavedProject['source']) => {
+  if (source === 'AI-generated') return 'Generated';
+  if (source === 'edited') return 'Edited';
+  return 'Manual';
 };
 
 function DraggableControl({
@@ -1036,73 +1045,6 @@ function DraggableControl({
   );
 }
 
-type SharePlatform = {
-  id: string;
-  name: string;
-  icon: ElementType;
-  kind: 'direct' | 'workflow';
-  note?: string;
-  makeUrl?: (link: string, caption: string) => string;
-};
-
-const SHARE_PLATFORMS: SharePlatform[] = [
-  {
-    id: 'linkedin',
-    name: 'LinkedIn',
-    icon: Globe,
-    kind: 'direct',
-    makeUrl: (link) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link)}`,
-  },
-  {
-    id: 'x',
-    name: 'X/Twitter',
-    icon: Share2,
-    kind: 'direct',
-    makeUrl: (link, caption) => `https://twitter.com/intent/tweet?url=${encodeURIComponent(link)}&text=${encodeURIComponent(caption)}`,
-  },
-  {
-    id: 'facebook',
-    name: 'Facebook',
-    icon: Globe,
-    kind: 'direct',
-    makeUrl: (link) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`,
-  },
-  {
-    id: 'pinterest',
-    name: 'Pinterest',
-    icon: Pin,
-    kind: 'direct',
-    makeUrl: (link, caption) => `https://www.pinterest.com/pin/create/button/?url=${encodeURIComponent(link)}&description=${encodeURIComponent(caption)}`,
-  },
-  {
-    id: 'whatsapp',
-    name: 'WhatsApp',
-    icon: MessageCircle,
-    kind: 'direct',
-    makeUrl: (link, caption) => `https://wa.me/?text=${encodeURIComponent(`${caption}\n${link}`)}`,
-  },
-  {
-    id: 'instagram',
-    name: 'Instagram',
-    icon: Share2,
-    kind: 'workflow',
-    note: 'Browser posting is limited. Download the asset and copy the caption for Instagram.',
-  },
-  {
-    id: 'tiktok',
-    name: 'TikTok',
-    icon: Music2,
-    kind: 'workflow',
-    note: 'Direct browser posting is limited. Download the asset and paste the caption in TikTok.',
-  },
-  {
-    id: 'substack',
-    name: 'Substack',
-    icon: Send,
-    kind: 'workflow',
-    note: 'Copy the caption and share link into your Substack draft.',
-  },
-];
 
 function ShareModal({
   open,
@@ -1114,7 +1056,6 @@ function ShareModal({
   onCopy,
   onDownload,
   copyStatus,
-  profiles,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1125,18 +1066,30 @@ function ShareModal({
   onCopy: (value: string, label: string) => void;
   onDownload: () => void;
   copyStatus: string;
-  profiles?: ProfessionalProfiles;
 }) {
+  const [nativeShareAvailable, setNativeShareAvailable] = useState(false);
+
+  useEffect(() => {
+    setNativeShareAvailable(Boolean(typeof navigator !== 'undefined' && navigator.share));
+  }, []);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const handleNativeShare = async () => {
+    try {
+      await navigator.share({ title: 'Check out my design', text: caption, url: shareLink });
+    } catch { /* dismissed */ }
+  };
+
   if (!open) return null;
+
+  const directPlatforms = SOCIAL_PLATFORMS.filter((p) => p.kind === 'direct');
+  const workflowPlatforms = SOCIAL_PLATFORMS.filter((p) => p.kind === 'workflow');
 
   return (
     <div className="share-modal-layer" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
@@ -1144,129 +1097,141 @@ function ShareModal({
       <div className="share-modal-card">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <span className="share-modal-badge">Share system</span>
+            <span className="share-modal-badge">Share</span>
             <h2 id="share-modal-title" className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">Share your design</h2>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
-              Create a share workflow for this asset. Public links are off by default until you enable them.
-            </p>
+            <p className="mt-2 text-sm leading-6 text-slate-500">Publish a public link, share to platforms, or export for apps.</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close share modal" className="share-modal-close">
+          <button type="button" onClick={onClose} aria-label="Close" className="share-modal-close">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_0.9fr]">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <section className="share-modal-section">
             <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-slate-950">Shareable link</p>
-                <p className="mt-1 text-xs leading-5 text-slate-500">Future public pages will resolve at /share/[projectId].</p>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-950">
+                  {publicShareEnabled ? 'Public link enabled' : 'Private'}
+                </p>
+                <p className="mt-1 min-w-0 truncate text-xs text-slate-500">
+                  {publicShareEnabled ? shareLink : 'Enable to generate a shareable URL'}
+                </p>
               </div>
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <label className="share-toggle-label">
                 <input
                   type="checkbox"
+                  className="sr-only"
                   checked={publicShareEnabled}
-                  onChange={(event) => onTogglePublic(event.currentTarget.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-cyan-500 focus:ring-cyan-400"
+                  onChange={(e) => onTogglePublic(e.currentTarget.checked)}
                 />
-                Public link
+                <span className="share-toggle-track" data-checked={publicShareEnabled ? '' : undefined}>
+                  <span className="share-toggle-thumb" />
+                </span>
               </label>
             </div>
-            <div className="mt-3 flex min-w-0 items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/60 p-2">
-              <Globe className="h-4 w-4 flex-shrink-0 text-cyan-700" />
-              <span className="min-w-0 flex-1 truncate text-xs text-slate-600">{publicShareEnabled ? shareLink : 'Private until public link is enabled'}</span>
+            <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => onCopy(shareLink, 'Share link')}
+                onClick={() => onCopy(shareLink, 'Link')}
                 disabled={!publicShareEnabled}
-                className="share-mini-button disabled:cursor-not-allowed disabled:opacity-45"
+                className="share-action-chip disabled:cursor-not-allowed"
               >
-                <Copy className="h-3.5 w-3.5" />
-                Copy
+                <Link2 className="h-3.5 w-3.5" />
+                Copy link
               </button>
+              <button type="button" onClick={() => onCopy(caption, 'Caption')} className="share-action-chip">
+                <Copy className="h-3.5 w-3.5" />
+                Copy caption
+              </button>
+              <button type="button" onClick={onDownload} className="share-action-chip">
+                <Download className="h-3.5 w-3.5" />
+                Download
+              </button>
+              {nativeShareAvailable && (
+                <button
+                  type="button"
+                  onClick={() => { void handleNativeShare(); }}
+                  disabled={!publicShareEnabled}
+                  className="share-action-chip share-action-chip--accent disabled:cursor-not-allowed"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  Share via device
+                </button>
+              )}
             </div>
           </section>
 
           <section className="share-modal-section">
-            <p className="text-sm font-semibold text-slate-950">Caption</p>
-            <p className="mt-2 whitespace-pre-line rounded-2xl border border-slate-200/80 bg-white/60 p-3 text-sm leading-6 text-slate-600">{caption}</p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              <button type="button" onClick={() => onCopy(caption, 'Caption')} className="share-action-button">
-                <Copy className="h-4 w-4" />
-                Copy caption
-              </button>
-              <button type="button" onClick={onDownload} className="share-action-button">
-                <Download className="h-4 w-4" />
-                Download asset
-              </button>
-            </div>
+            <p className="text-sm font-semibold text-slate-950">Caption preview</p>
+            <p className="mt-2 line-clamp-5 whitespace-pre-line rounded-xl border border-slate-200/60 bg-white/50 p-3 text-xs leading-5 text-slate-600">{caption}</p>
           </section>
         </div>
 
-        <section className="share-modal-section mt-4">
-          <p className="text-sm font-semibold text-slate-950">Social channels</p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {SHARE_PLATFORMS.map((platform) => {
-              const Icon = platform.icon;
-              const disabledDirect = platform.kind === 'direct' && !publicShareEnabled;
+        <section className="share-modal-section mt-3">
+          <p className="mb-3 text-sm font-semibold text-slate-950">Share directly</p>
+          <div className="share-platform-grid">
+            {directPlatforms.map((platform) => {
+              const Icon = platform.Icon;
+              return (
+                <button
+                  key={platform.id}
+                  type="button"
+                  disabled={!publicShareEnabled}
+                  onClick={() => window.open(platform.makeUrl!(shareLink, caption), '_blank', 'noopener,noreferrer')}
+                  className="share-platform-card disabled:cursor-not-allowed"
+                  style={{ '--platform-color': platform.color } as CSSProperties}
+                  title={publicShareEnabled ? `Share to ${platform.name}` : 'Enable the public link first'}
+                >
+                  <span className="share-platform-card-icon"><Icon className="h-5 w-5" /></span>
+                  <span className="share-platform-card-name">{platform.name}</span>
+                  <span className="share-platform-card-action">{platform.actionLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+          {!publicShareEnabled && (
+            <p className="mt-2 text-xs text-slate-400">Enable the public link above to unlock social sharing.</p>
+          )}
+        </section>
+
+        <section className="share-modal-section mt-3">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-sm font-semibold text-slate-950">App-based workflow</p>
+            <span className="rounded-full border border-amber-200/60 bg-amber-50/70 px-2.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-amber-700">Manual step</span>
+          </div>
+          <p className="mb-3 text-xs leading-5 text-slate-500">Download the design, copy the caption, then open the app to post.</p>
+          <div className="share-platform-grid">
+            {workflowPlatforms.map((platform) => {
+              const Icon = platform.Icon;
               return (
                 <button
                   key={platform.id}
                   type="button"
                   onClick={() => {
-                    if (platform.kind === 'direct' && platform.makeUrl && publicShareEnabled) {
-                      window.open(platform.makeUrl(shareLink, caption), '_blank', 'noopener,noreferrer');
-                    } else {
-                      onCopy(`${caption}\n${publicShareEnabled ? shareLink : ''}`.trim(), `${platform.name} workflow`);
-                    }
+                    onCopy(caption, `${platform.name} caption`);
+                    if (platform.openUrl) window.open(platform.openUrl, '_blank', 'noopener,noreferrer');
                   }}
-                  disabled={disabledDirect}
-                  className="share-platform-button disabled:cursor-not-allowed disabled:opacity-45"
-                  title={platform.note}
+                  className="share-platform-card"
+                  style={{ '--platform-color': platform.color } as CSSProperties}
+                  title={`Copy caption and open ${platform.name}`}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span>{platform.name}</span>
-                  {platform.kind === 'direct' ? <ExternalLink className="ml-auto h-3.5 w-3.5 opacity-60" /> : <Copy className="ml-auto h-3.5 w-3.5 opacity-60" />}
+                  <span className="share-platform-card-icon"><Icon className="h-5 w-5" /></span>
+                  <span className="share-platform-card-name">{platform.name}</span>
+                  <span className="share-platform-card-action">{platform.actionLabel}</span>
                 </button>
               );
             })}
           </div>
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            Instagram, TikTok, and Substack use a download plus copy-caption workflow until direct integrations are added.
-          </p>
-        </section>
-
-        <section className="share-modal-section mt-4">
-          <p className="text-sm font-semibold text-slate-950">Professional profile context</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {[
-              profiles?.linkedIn && `LinkedIn: ${profiles.linkedIn}`,
-              profiles?.instagram && `Instagram: ${profiles.instagram}`,
-              profiles?.tiktok && `TikTok: ${profiles.tiktok}`,
-              profiles?.facebook && `Facebook: ${profiles.facebook}`,
-              profiles?.x && `X: ${profiles.x}`,
-              profiles?.pinterest && `Pinterest: ${profiles.pinterest}`,
-              profiles?.substack && `Substack: ${profiles.substack}`,
-              profiles?.website && `Website: ${profiles.website}`,
-              profiles?.whatsapp && `WhatsApp: ${profiles.whatsapp}`,
-            ].filter(Boolean).map((item) => (
-              <span key={item} className="rounded-full border border-slate-200/80 bg-white/55 px-3 py-1 text-xs font-medium text-slate-600">{item}</span>
-            ))}
-            {!profiles || Object.values(profiles).every((value) => !value) ? (
-              <span className="text-xs text-slate-500">Add profiles in Workspace Settings to prefill future sharing workflows.</span>
-            ) : null}
-          </div>
         </section>
 
         {copyStatus && (
-          <div className="mt-4 rounded-2xl border border-cyan-200/70 bg-cyan-50/80 px-4 py-3 text-sm font-semibold text-cyan-900">
-            {copyStatus}
-          </div>
+          <div className="share-copy-toast" role="status" aria-live="polite">{copyStatus}</div>
         )}
       </div>
     </div>
   );
 }
+
 
 export default function FlyerEditor({ initialData, loading, template = 'default', brandKit, onBrandKitChange, onTemplateChange, userEmail, generatorContext, projectToOpen, onSaveProject, workspaceId, professionalProfiles }: {
   initialData?: Partial<FlyerData>;
@@ -1320,6 +1285,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [publicShareEnabled, setPublicShareEnabled] = useState(false);
   const [shareCopyStatus, setShareCopyStatus] = useState('');
+  const [workspaceTab, setWorkspaceTab] = useState<EditorWorkspaceTab>('design');
   const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [previewCaptureSize, setPreviewCaptureSize] = useState(() => ({
@@ -1334,6 +1300,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
   const flyerRef = useRef<HTMLDivElement>(null);
   const exportFlyerRef = useRef<HTMLDivElement>(null);
+  const exportPanelRef = useRef<HTMLDivElement>(null);
   const imageUploadRef = useRef<HTMLInputElement>(null);
   const supportImageUploadRef = useRef<HTMLInputElement>(null);
   const shareProjectIdRef = useRef(projectToOpen?.id ?? createProjectId());
@@ -1343,8 +1310,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const { present } = history;
   const { data, brandKit: activeBrandKit, layout, layers, template: activeTemplate, exportFormat, preferences } = present;
   const shareProjectId = projectToOpen?.id ?? shareProjectIdRef.current;
-  const sharePath = `/share/${shareProjectId}`;
-  const shareLink = typeof window !== 'undefined' ? `${window.location.origin}${sharePath}` : sharePath;
+  const shareLink = shareUrl(shareProjectId);
   const shareBusinessName = activeBrandKit.businessName || data.header || 'AutoDesign Studio';
   const shareCaptionBase = [
     data.headline || data.header || 'New creative campaign',
@@ -1362,6 +1328,32 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     .slice(0, 4)
     .join(' ');
   const shareCaption = `${shareCaptionBase}\n\n${shareHashtags}${professionalProfiles?.website ? `\n${professionalProfiles.website}` : ''}`.trim();
+
+  const openExportTools = () => {
+    setWorkspaceTab('design');
+    window.requestAnimationFrame(() => {
+      exportPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
+  const restoreCollaborationVersion = (snapshot: unknown) => {
+    const nextSnapshot = normalizeSnapshot(snapshot as EditorSnapshot);
+    commitHistory(createSnapshot(), nextSnapshot);
+  };
+
+  const syncShareRecord = useCallback((visibility: 'private' | 'public' = publicShareEnabled ? 'public' : 'private') => {
+    return upsertShare({
+      id: shareProjectId,
+      visibility,
+      title: projectName.trim() || data.headline || data.header || 'Shared design',
+      caption: shareCaption,
+      cta: data.cta,
+      businessName: shareBusinessName,
+      imageUrl: getGeneratedImageSource(data) || data.imageUrl || data.generatedImage || data.importedImageUrl,
+      accentColor: activeBrandKit.accentColor,
+      sourceType: 'project',
+    });
+  }, [activeBrandKit.accentColor, data, projectName, publicShareEnabled, shareBusinessName, shareCaption, shareProjectId]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -1387,6 +1379,25 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const timeout = window.setTimeout(() => setShareCopyStatus(''), 2400);
     return () => window.clearTimeout(timeout);
   }, [shareCopyStatus]);
+
+  useEffect(() => {
+    const existing = getShare(shareProjectId);
+    setPublicShareEnabled(existing?.visibility === 'public');
+  }, [shareProjectId]);
+
+  const handlePublicShareToggle = useCallback((enabled: boolean) => {
+    setPublicShareEnabled(enabled);
+    const existing = getShare(shareProjectId);
+    if (existing) {
+      setShareVisibility(shareProjectId, enabled ? 'public' : 'private');
+    } else {
+      syncShareRecord(enabled ? 'public' : 'private');
+    }
+  }, [shareProjectId, syncShareRecord]);
+
+  useEffect(() => {
+    if (publicShareEnabled) syncShareRecord('public');
+  }, [publicShareEnabled, syncShareRecord]);
 
   useEffect(() => {
     if (!canvasMode) return;
@@ -1561,6 +1572,22 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const deleteProject = useCallback((projectId: string) => {
     persistProjects(savedProjects.filter((project) => project.id !== projectId));
   }, [persistProjects, savedProjects]);
+
+  const shareSavedProject = useCallback((project: SavedProject) => {
+    const snapshot = project.snapshot;
+    upsertShare({
+      id: project.id,
+      visibility: getShare(project.id)?.visibility ?? 'private',
+      title: project.name || snapshot.data.headline || snapshot.data.header || 'Shared design',
+      caption: [snapshot.data.headline || snapshot.data.header, snapshot.data.details, snapshot.data.cta].filter(Boolean).join('\n\n'),
+      cta: snapshot.data.cta,
+      businessName: snapshot.brandKit.businessName || snapshot.data.header,
+      imageUrl: getGeneratedImageSource(snapshot.data) || snapshot.data.imageUrl || snapshot.data.generatedImage || snapshot.data.importedImageUrl,
+      accentColor: snapshot.brandKit.accentColor,
+      sourceType: 'project',
+    });
+    window.open(shareUrl(project.id), '_blank', 'noopener,noreferrer');
+  }, []);
 
   useEffect(() => {
     if (!userEmail) {
@@ -2319,12 +2346,12 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const isFullRegen = section === 'all';
     const regenerationPrompt = isFullRegen
       ? [
-          'Regenerate all flyer content with fresh creative ideas while maintaining the same theme and context.',
+          'Refresh all flyer content with fresh creative ideas while maintaining the same theme and context.',
           `Original user prompt: ${sourcePrompt}`,
           `Selected template: ${currentSnapshot.template}`,
         ].filter(Boolean).join('\n')
       : [
-          `Regenerate only the ${section} for this flyer. Keep all other content unchanged.`,
+          `Refresh only the ${section} for this flyer. Keep all other content unchanged.`,
           `Original user prompt: ${sourcePrompt}`,
           `Selected template: ${currentSnapshot.template}`,
           currentSnapshot.data.imagePrompt ? `Current image prompt: ${currentSnapshot.data.imagePrompt}` : '',
@@ -2781,7 +2808,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   type="button"
                   onClick={undo}
                   disabled={history.past.length === 0}
-                  className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed"
                   aria-label="Undo"
                   title="Undo (Ctrl+Z)"
                 >
@@ -2791,7 +2818,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   type="button"
                   onClick={redo}
                   disabled={history.future.length === 0}
-                  className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed"
                   aria-label="Redo"
                   title="Redo (Ctrl+Shift+Z)"
                 >
@@ -2945,6 +2972,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 ) : (
                   savedProjects.map((project) => {
                     const src = getProjectSource(project.snapshot, project.source);
+                    const srcLabel = getProjectSourceLabel(src);
                     const isRenaming = renamingProjectId === project.id;
                     return (
                       <div key={project.id} className="rounded-2xl border border-white/10 bg-slate-950/30 p-3 transition hover:border-white/15">
@@ -2969,13 +2997,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="truncate text-sm font-semibold text-white">{project.name}</span>
-                                  <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-widest text-cyan-100">{src}</span>
+                                  <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-widest text-cyan-100">{srcLabel}</span>
                                 </div>
                                 {project.snapshot.data.headline ? (
                                   <p className="mt-0.5 truncate text-xs text-slate-400">{project.snapshot.data.headline}</p>
                                 ) : null}
                                 <p className="mt-0.5 text-[0.65rem] text-slate-500">
-                                  {EXPORT_FORMATS[project.snapshot.exportFormat]?.name} · {project.snapshot.template}
+                                  {EXPORT_FORMATS[project.snapshot.exportFormat]?.name} | {project.snapshot.template}
                                 </p>
                               </div>
                               <div className="flex shrink-0 gap-1 pt-0.5">
@@ -2984,12 +3012,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                                 ))}
                               </div>
                             </div>
-                            <div className="mt-2.5 grid grid-cols-4 gap-1">
+                            <div className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                               {(
                                 [
-                                  { label: 'Open', action: () => reopenProject(project), cls: 'border-white/15 bg-white/8 text-white hover:bg-white/15' },
+                                  { label: 'Open', action: () => reopenProject(project), cls: 'border-cyan-300/25 bg-cyan-300/12 text-cyan-100 hover:bg-cyan-300/18' },
                                   { label: 'Rename', action: () => { setRenamingProjectId(project.id); setRenameValue(project.name); }, cls: 'border-white/15 bg-white/8 text-white hover:bg-white/15' },
                                   { label: 'Dupe', action: () => duplicateProject(project), cls: 'border-white/15 bg-white/8 text-white hover:bg-white/15' },
+                                  { label: 'Share', action: () => shareSavedProject(project), cls: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100 hover:bg-cyan-300/16' },
                                   { label: 'Delete', action: () => deleteProject(project.id), cls: 'border-red-400/20 bg-red-500/8 text-red-200 hover:bg-red-500/18' },
                                 ] as const
                               ).map(({ label, action, cls }) => (
@@ -2997,7 +3026,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                                   key={label}
                                   type="button"
                                   onClick={action}
-                                  className={`rounded-full border px-1.5 py-1 text-[0.65rem] font-semibold transition ${cls}`}
+                                  className={`min-h-9 rounded-full border px-2.5 py-1.5 text-[0.72rem] font-semibold transition ${cls}`}
                                 >
                                   {label}
                                 </button>
@@ -3115,12 +3144,71 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             </div>
           </div>
 
-        {/* Editor Panel */}
+        <div className="editor-workflow-tabs xl:col-span-2" aria-label="Editor workflow">
+          <button
+            type="button"
+            aria-pressed={workspaceTab === 'design'}
+            className={workspaceTab === 'design' ? 'is-active' : ''}
+            onClick={() => setWorkspaceTab('design')}
+          >
+            Design
+          </button>
+          <button
+            type="button"
+            aria-pressed={workspaceTab === 'motion'}
+            className={workspaceTab === 'motion' ? 'is-active' : ''}
+            onClick={() => setWorkspaceTab('motion')}
+          >
+            Motion
+          </button>
+          <button
+            type="button"
+            aria-pressed={workspaceTab === 'collaboration'}
+            className={workspaceTab === 'collaboration' ? 'is-active' : ''}
+            onClick={() => setWorkspaceTab('collaboration')}
+          >
+            Collaborate
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareModalOpen(true)}
+          >
+            Share
+          </button>
+          <button
+            type="button"
+            onClick={openExportTools}
+          >
+            Export
+          </button>
+        </div>
+
+        {workspaceTab === 'motion' ? (
+          <div className="xl:col-span-2">
+            <MotionStudio
+              sourceRef={flyerRef}
+              designTitle={projectName.trim() || data.headline || data.header || 'AutoDesign motion'}
+              format={exportFormatConfig}
+              fallbackImage={finalImageSrc || data.imageUrl || data.generatedImage || data.importedImageUrl}
+            />
+          </div>
+        ) : workspaceTab === 'collaboration' ? (
+          <div className="xl:col-span-2">
+            <CollaborationWorkspace
+              projectId={shareProjectId}
+              designTitle={projectName.trim() || data.headline || data.header || 'Client review'}
+              userEmail={userEmail}
+              sourceRef={flyerRef}
+              currentSnapshot={createSnapshot()}
+              onRestoreVersion={restoreCollaborationVersion}
+            />
+          </div>
+        ) : (
         <div className="space-y-4 xl:col-span-2">
           {contentWarnings.length > 0 && (
             <div className="rounded-2xl border border-amber-500/30 bg-amber-950/30 p-4 shadow-[0_18px_45px_rgba(120,53,15,0.18)] backdrop-blur-3xl">
               <div className="flex items-start gap-3">
-                <div className="text-2xl pt-1">⚠</div>
+                <div className="pt-1 text-2xl" aria-hidden="true">!</div>
                 <div className="flex-1">
                   <h3 className="mb-2 text-base font-semibold text-amber-300">Content Guidelines</h3>
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -3130,15 +3218,15 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       </div>
                     ))}
                   </div>
-                  <p className="text-xs text-slate-400 mt-4">
-                    💡 Keep headlines short (2–5 words), CTA concise (1–3 words), and details to 2 lines for best visual balance.
+                  <p className="mt-4 text-xs text-slate-400">
+                    Tip: Keep headlines short (2-5 words), CTA concise (1-3 words), and details to 2 lines for best visual balance.
                   </p>
                 </div>
               </div>
             </div>
           )}
 
-          <div className="rounded-2xl border border-orange-200/10 bg-[radial-gradient(circle_at_top_right,rgba(251,146,60,0.12),transparent_36%),linear-gradient(135deg,rgba(15,23,42,0.62),rgba(30,27,75,0.35))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
+          <div className="rounded-2xl border border-cyan-300/15 bg-slate-950/50 p-4 shadow-[0_18px_45px_rgba(15,23,42,0.18)] backdrop-blur-3xl">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-orange-200/10 text-xs text-orange-100">E</span> Edit Flyer Content</h3>
 
             <div className="grid gap-3 lg:grid-cols-2">
@@ -3163,21 +3251,21 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 type="button"
                 onClick={() => regenerateSection('headline')}
                 disabled={Boolean(regeneratingTarget) || loading}
-                title="Regenerate headline with AI"
-                className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-1.5 py-0.5 text-[0.6rem] font-medium text-slate-400 transition hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+                title="Rewrite headline"
+                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[0.72rem] font-semibold text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-300/16 disabled:cursor-not-allowed"
               >
                 {regeneratingTarget === 'headline' ? (
                   <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
                 ) : (
                   <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
                 )}
-                ↻
+                Rewrite
               </button>
                   </div>
                   <div className="flex items-center gap-2">
                     {getFieldWarning('headline') && (
                       <span className={`text-xs font-semibold ${getFieldWarning('headline')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
-                        ⚠ {getFieldWarning('headline')?.message}
+                        Check: {getFieldWarning('headline')?.message}
                       </span>
                     )}
                     <span className="text-xs text-slate-400">{getFieldStats('headline').chars}/{CONTENT_LIMITS.headline.maxChars}</span>
@@ -3208,21 +3296,21 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 type="button"
                 onClick={() => regenerateSection('details')}
                 disabled={Boolean(regeneratingTarget) || loading}
-                title="Regenerate details with AI"
-                className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-1.5 py-0.5 text-[0.6rem] font-medium text-slate-400 transition hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+                title="Improve details"
+                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[0.72rem] font-semibold text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-300/16 disabled:cursor-not-allowed"
               >
                 {regeneratingTarget === 'details' ? (
                   <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
                 ) : (
                   <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
                 )}
-                ↻
+                Improve
               </button>
                   </div>
                   <div className="flex items-center gap-2">
                     {getFieldWarning('details') && (
                       <span className={`text-xs font-semibold ${getFieldWarning('details')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
-                        ⚠ {getFieldWarning('details')?.message}
+                        Check: {getFieldWarning('details')?.message}
                       </span>
                     )}
                     <span className="text-xs text-slate-400">{getFieldStats('details').chars}/{CONTENT_LIMITS.details.maxChars}</span>
@@ -3252,21 +3340,21 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 type="button"
                 onClick={() => regenerateSection('cta')}
                 disabled={Boolean(regeneratingTarget) || loading}
-                title="Regenerate cta with AI"
-                className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-1.5 py-0.5 text-[0.6rem] font-medium text-slate-400 transition hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+                title="Refresh call to action"
+                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[0.72rem] font-semibold text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-300/16 disabled:cursor-not-allowed"
               >
                 {regeneratingTarget === 'cta' ? (
                   <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
                 ) : (
                   <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
                 )}
-                ↻
+                Refresh
               </button>
                   </div>
                   <div className="flex items-center gap-2">
                     {getFieldWarning('cta') && (
                       <span className={`text-xs font-semibold ${getFieldWarning('cta')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
-                        ⚠ {getFieldWarning('cta')?.message}
+                        Check: {getFieldWarning('cta')?.message}
                       </span>
                     )}
                     <span className="text-xs text-slate-400">{getFieldStats('cta').chars}/{CONTENT_LIMITS.cta.maxChars}</span>
@@ -3290,13 +3378,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               </div>
 
               <div className="lg:col-span-2">
-                <label className="mb-2 block text-xs font-medium text-slate-200">AI Regeneration</label>
+                <label className="mb-2 block text-xs font-medium text-slate-200">Creative Refresh</label>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => regenerateSection('image')}
                     disabled={Boolean(regeneratingTarget) || loading}
-                    title="Regenerate the image with AI"
+                    title="Remake the image"
                     className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/45 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {regeneratingTarget === 'image' ? (
@@ -3304,13 +3392,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                     ) : (
                       <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
                     )}
-                    {regeneratingTarget === 'image' ? 'Regenerating...' : 'Regenerate Image'}
+                    {regeneratingTarget === 'image' ? 'Remaking...' : 'Remake Image'}
                   </button>
                   <button
                     type="button"
                     onClick={() => regenerateSection('all')}
                     disabled={Boolean(regeneratingTarget) || loading}
-                    title="Regenerate all flyer content with AI"
+                    title="Try another version of the full design"
                     className="flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-xs font-semibold text-violet-200 transition hover:border-violet-400/50 hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {regeneratingTarget === 'all' ? (
@@ -3318,7 +3406,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                     ) : (
                       <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
                     )}
-                    {regeneratingTarget === 'all' ? 'Regenerating...' : 'Regenerate Full Design'}
+                    {regeneratingTarget === 'all' ? 'Refreshing...' : 'Try another version'}
                   </button>
                 </div>
               </div>
@@ -3350,7 +3438,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       Snap to Canvas
                     </button>
                   </div>
-                  <label className="mb-2 block text-xs font-medium text-slate-200">AI Enhancement Tools</label>
+                  <label className="mb-2 block text-xs font-medium text-slate-200">Enhancement Tools</label>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                     {ENHANCEMENT_CONTROLS.map(({ action, label }) => {
                       const isEnhancing = enhancingAction === action;
@@ -3443,17 +3531,17 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 </div>
               )}
 
-              <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-white/5 p-4">
+              <div className="rounded-2xl border border-cyan-300/15 bg-slate-950/45 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] lg:col-span-2">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <h4 className="text-sm font-semibold text-slate-900">Design Controls</h4>
-                    <p className="text-xs text-slate-500">Fine-tune layout, type and image balance.</p>
+                    <h4 className="text-sm font-semibold text-white">Live Preview Controls</h4>
+                    <p className="text-xs text-slate-400">Fine-tune layout, type and image balance before exporting.</p>
                   </div>
-                  <span className="text-xs text-slate-400">Live preview</span>
+                  <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2 py-1 text-xs font-semibold text-cyan-100">Updates preview</span>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>Headline Size</span>
                       <span>{Math.round(preferences.headlineScale * 100)}%</span>
                     </div>
@@ -3467,8 +3555,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       className="w-full accent-cyan-500"
                     />
                   </label>
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>Details Size</span>
                       <span>{Math.round(preferences.detailScale * 100)}%</span>
                     </div>
@@ -3482,8 +3570,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       className="w-full accent-cyan-500"
                     />
                   </label>
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>CTA Size</span>
                       <span>{Math.round(preferences.ctaScale * 100)}%</span>
                     </div>
@@ -3497,8 +3585,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       className="w-full accent-cyan-500"
                     />
                   </label>
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>CTA Width</span>
                       <span>{preferences.ctaWidthPercent}%</span>
                     </div>
@@ -3512,8 +3600,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       className="w-full accent-cyan-500"
                     />
                   </label>
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>Content Spacing</span>
                       <span>{Math.round(preferences.contentPaddingScale * 100)}%</span>
                     </div>
@@ -3527,8 +3615,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       className="w-full accent-cyan-500"
                     />
                   </label>
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>Stack Gap</span>
                       <span>{Math.round(preferences.stackGapScale * 100)}%</span>
                     </div>
@@ -3542,8 +3630,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       className="w-full accent-cyan-500"
                     />
                   </label>
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>Button Gap</span>
                       <span>{Math.round(preferences.ctaGapScale * 100)}%</span>
                     </div>
@@ -3557,8 +3645,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       className="w-full accent-cyan-500"
                     />
                   </label>
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>Image Height</span>
                       <span>{Math.round(preferences.imageHeightScale * 100)}%</span>
                     </div>
@@ -3572,8 +3660,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       className="w-full accent-cyan-500"
                     />
                   </label>
-                  <label className="space-y-2 text-slate-700">
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <label className="space-y-2 text-slate-200">
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-300">
                       <span>Corner Radius</span>
                       <span>{preferences.cornerRadius}px</span>
                     </div>
@@ -3603,7 +3691,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           />
 
           {/* Export Panel */}
-          <div className="relative rounded-2xl border border-amber-200/10 bg-[linear-gradient(135deg,rgba(15,23,42,0.64),rgba(69,26,3,0.22))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl" data-tour="export-tools">
+          <div ref={exportPanelRef} className="relative rounded-2xl border border-cyan-300/15 bg-slate-950/55 p-4 shadow-[0_18px_45px_rgba(15,23,42,0.18)] backdrop-blur-3xl" data-tour="export-tools">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">X</span> Export Options</h3>
 
             {/* Format Selector */}
@@ -3655,6 +3743,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             </button>
           </div>
         </div>
+        )}
         </div>
 
         {/* Preview Panel */}
@@ -3741,7 +3830,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   ...typographyVars,
                 }}
               >
-                <style>{`${flyerLayoutStyles} ${imageSafeAreaStyles} ${canvasOverrideCSS} ${canvasSelectionCSS} .flyer-card .flyer-image-area { cursor: pointer; height: ${previewImageSectionHeight}; min-height: ${previewImageSectionHeight}; max-height: ${previewImageSectionHeight}; flex: 0 0 ${previewImageSectionHeight}; } .flyer-card .flyer-image-area img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: contain; opacity: 1; visibility: visible; position: relative; z-index: 1; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image failed to load"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "No image source resolved"; }`}</style>
+                <style>{`${flyerLayoutStyles} ${imageSafeAreaStyles} ${canvasOverrideCSS} ${canvasSelectionCSS} .flyer-card .flyer-image-area { cursor: pointer; height: ${previewImageSectionHeight}; min-height: ${previewImageSectionHeight}; max-height: ${previewImageSectionHeight}; flex: 0 0 ${previewImageSectionHeight}; } .flyer-card .flyer-image-area img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: contain; opacity: 1; visibility: visible; position: relative; z-index: 1; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image could not be loaded. Try regenerating or uploading another image."; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Generate or upload an image to preview it here."; }`}</style>
                 {!layers.image.visible && Boolean(data.importedImageUrl) && (
                   <style>{`.flyer-card .flyer-image-area img { display: none !important; }`}</style>
                 )}
@@ -3767,7 +3856,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             ...exportTypographyVars,
           }}
         >
-          <style>{`${flyerLayoutStyles} ${imageSafeAreaStyles} .flyer-card .flyer-image-area { height: ${exportImageSectionHeight}; min-height: ${exportImageSectionHeight}; max-height: ${exportImageSectionHeight}; flex: 0 0 ${exportImageSectionHeight}; } .flyer-card .flyer-image-area img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: contain; opacity: 1; visibility: visible; position: relative; z-index: 1; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image failed to load"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "No image source resolved"; }`}</style>
+          <style>{`${flyerLayoutStyles} ${imageSafeAreaStyles} .flyer-card .flyer-image-area { height: ${exportImageSectionHeight}; min-height: ${exportImageSectionHeight}; max-height: ${exportImageSectionHeight}; flex: 0 0 ${exportImageSectionHeight}; } .flyer-card .flyer-image-area img { display: block; width: 100%; height: 100%; max-width: 100%; max-height: none; object-fit: contain; opacity: 1; visibility: visible; position: relative; z-index: 1; } .flyer-card .flyer-image-area[data-image-error="true"] img, .flyer-card[data-image-src-missing="true"] .flyer-image-area > * { display: none !important; } .flyer-card .flyer-image-area[data-image-error="true"]::after, .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Image could not be loaded. Try regenerating or uploading another image."; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #e2e8f0; color: #334155; font-size: 0.875rem; font-weight: 700; text-align: center; z-index: 20; } .flyer-card[data-image-src-missing="true"] .flyer-image-area::after { content: "Generate or upload an image to preview it here."; }`}</style>
           {!layers.image.visible && Boolean(data.importedImageUrl) && (
             <style>{`.flyer-card .flyer-image-area img { display: none !important; }`}</style>
           )}
@@ -3780,11 +3869,10 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         shareLink={shareLink}
         caption={shareCaption}
         publicShareEnabled={publicShareEnabled}
-        onTogglePublic={setPublicShareEnabled}
+        onTogglePublic={handlePublicShareToggle}
         onCopy={copyToClipboard}
         onDownload={() => { void exportPNG(); }}
         copyStatus={shareCopyStatus}
-        profiles={professionalProfiles}
       />
     </div>
   );
@@ -4113,12 +4201,12 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             </div>
-            <p className="text-sm">Generating AI Image...</p>
+            <p className="text-sm">Creating image...</p>
           </div>
         ) : data.imageUrl ? (
           <img
             src={data.imageUrl}
-            alt="AI Generated"
+            alt="Generated visual"
             className="h-full w-full object-cover"
             onLoad={(event) => {
               setImageLoaded(true);
@@ -4136,7 +4224,7 @@ const LuxuryFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
                 <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
               </svg>
             </div>
-            <p className="text-sm">{data.imagePrompt ? 'Image failed to load' : 'AI Image Placeholder'}</p>
+            <p className="text-sm">{data.imagePrompt ? 'Image could not be loaded. Try remaking it.' : 'Image Placeholder'}</p>
           </div>
         )}
       </div>
@@ -4251,12 +4339,12 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             </div>
-            <p className="text-sm">Generating AI Image...</p>
+            <p className="text-sm">Creating image...</p>
           </div>
         ) : data.imageUrl ? (
           <img
             src={data.imageUrl}
-            alt="AI Generated"
+            alt="Generated visual"
             className="h-full w-full object-cover"
             onLoad={(event) => {
               setImageLoaded(true);
@@ -4274,7 +4362,7 @@ const NightclubFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
                 <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
               </svg>
             </div>
-            <p className="text-sm">{data.imagePrompt ? 'Image failed to load' : 'AI Image Placeholder'}</p>
+            <p className="text-sm">{data.imagePrompt ? 'Image could not be loaded. Try remaking it.' : 'Image Placeholder'}</p>
           </div>
         )}
       </div>
@@ -4389,12 +4477,12 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             </div>
-            <p className="text-sm">Generating AI Image...</p>
+            <p className="text-sm">Creating image...</p>
           </div>
         ) : data.imageUrl ? (
           <img
             src={data.imageUrl}
-            alt="AI Generated"
+            alt="Generated visual"
             className="h-full w-full object-cover"
             onLoad={(event) => {
               setImageLoaded(true);
@@ -4412,9 +4500,9 @@ const RestaurantFlyer = ({ editingField, data, handleFieldChange, stopEditing, h
                 <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
               </svg>
             </div>
-            <p className="text-sm">{data.imagePrompt ? 'Image failed to load' : 'AI Image Placeholder'}</p>
+            <p className="text-sm">{data.imagePrompt ? 'Image could not be loaded. Try remaking it.' : 'Image Placeholder'}</p>
             {!data.imageUrl && !loading && initialData && (
-              <p className="text-xs text-red-500 mt-1">AI image generation failed. Showing placeholder instead.</p>
+              <p className="text-xs text-red-500 mt-1">Image creation failed. Showing placeholder instead.</p>
             )}
           </div>
         )}
@@ -4530,12 +4618,12 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             </div>
-            <p className="text-sm">Generating AI Image...</p>
+            <p className="text-sm">Creating image...</p>
           </div>
         ) : data.imageUrl ? (
           <img
             src={data.imageUrl}
-            alt="AI Generated"
+            alt="Generated visual"
             className="h-full w-full object-cover"
             onLoad={(event) => {
               setImageLoaded(true);
@@ -4553,7 +4641,7 @@ const CorporateFlyer = ({ editingField, data, handleFieldChange, stopEditing, ha
                 <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
               </svg>
             </div>
-            <p className="text-sm">{data.imagePrompt ? 'Image failed to load' : 'AI Image Placeholder'}</p>
+            <p className="text-sm">{data.imagePrompt ? 'Image could not be loaded. Try remaking it.' : 'Image Placeholder'}</p>
           </div>
         )}
       </div>
@@ -4673,7 +4761,7 @@ const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
         ) : data.imageUrl ? (
           <img
             src={data.imageUrl}
-            alt="AI Generated"
+            alt="Generated visual"
             className="h-full w-full object-cover"
             onLoad={(event) => {
               setImageLoaded(true);
@@ -4691,7 +4779,7 @@ const StreetFlyer = ({ editingField, data, handleFieldChange, stopEditing, handl
                 <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
               </svg>
             </div>
-            <p className="text-sm font-bold">{data.imagePrompt ? 'Image failed to load' : 'Image Placeholder'}</p>
+            <p className="text-sm font-bold">{data.imagePrompt ? 'Image could not be loaded. Try regenerating it.' : 'Image Placeholder'}</p>
           </div>
         )}
       </div>

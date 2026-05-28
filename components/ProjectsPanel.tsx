@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { SavedProject } from './FlyerEditor';
 import { persistProjects as persistProjectsToStorage } from '@/lib/projects';
+import { shareUrl, upsertShare } from '@/lib/shareStorage';
 
 function formatRelativeDate(iso: string): string {
   try {
@@ -25,6 +26,12 @@ const SOURCE_STYLES: Record<string, string> = {
   'AI-generated': 'border-violet-400/28 bg-violet-400/[0.09] text-violet-200',
   'manual':       'border-slate-400/22 bg-slate-400/[0.07] text-slate-300',
   'edited':       'border-cyan-400/28 bg-cyan-400/[0.09] text-cyan-200',
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  'AI-generated': 'Generated',
+  manual: 'Manual',
+  edited: 'Edited',
 };
 
 interface Props {
@@ -71,6 +78,23 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
     setConfirmDeleteId(null);
   };
 
+  const handleShare = (project: SavedProject) => {
+    const data = project.snapshot.data;
+    const kit = project.snapshot.brandKit;
+    upsertShare({
+      id: project.id,
+      visibility: 'private',
+      title: project.name || data.headline || data.header || 'Shared design',
+      caption: [data.headline || data.header, data.details, data.cta].filter(Boolean).join('\n\n'),
+      cta: data.cta,
+      businessName: kit.businessName || data.header,
+      imageUrl: data.finalImageSrc || data.imageUrl || data.generatedImage || data.importedImageUrl,
+      accentColor: kit.accentColor,
+      sourceType: 'project',
+    });
+    window.open(shareUrl(project.id), '_blank', 'noopener,noreferrer');
+  };
+
   if (projects.length === 0) {
     return (
       <div className="cinematic-card rounded-3xl px-6 py-10 text-center">
@@ -90,6 +114,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
       {projects.map((project) => {
         const src = project.source ?? (project.snapshot.data.sourcePrompt ? 'AI-generated' : 'manual');
         const srcStyle = SOURCE_STYLES[src] ?? SOURCE_STYLES.manual;
+        const srcLabel = SOURCE_LABELS[src] ?? src;
         const bk = project.snapshot.brandKit;
         const isRenaming = renamingId === project.id;
         const isConfirmDelete = confirmDeleteId === project.id;
@@ -127,7 +152,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
             {/* Badges */}
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
               <span className={`rounded-full border px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider ${srcStyle}`}>
-                {src}
+                {srcLabel}
               </span>
               <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[0.62rem] text-slate-500">
                 {project.snapshot.template}
@@ -178,7 +203,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
                 </button>
               </div>
             ) : (
-              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 {(
                   [
                     {
@@ -212,7 +237,17 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
                       cls: 'border-white/12 bg-white/6 text-slate-300 hover:bg-white/12',
                     },
                     {
-                      label: 'Del',
+                      label: 'Share',
+                      icon: (
+                        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.434.603.739.812m-.739-.812 6.566-3.65m-6.566 5.836 6.566 3.65m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-9.486a2.25 2.25 0 103.935-2.186 2.25 2.25 0 00-3.935 2.186z" />
+                        </svg>
+                      ),
+                      onClick: () => handleShare(project),
+                      cls: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100 hover:bg-cyan-300/16',
+                    },
+                    {
+                      label: 'Delete',
                       icon: (
                         <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
@@ -228,7 +263,7 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
                     type="button"
                     onClick={onClick}
                     title={label}
-                    className={`flex items-center justify-center gap-1 rounded-full border px-1.5 py-1.5 min-h-[36px] text-[0.62rem] font-medium transition ${cls}`}
+                    className={`flex min-h-10 items-center justify-center gap-1.5 rounded-full border px-2.5 py-2 text-[0.72rem] font-semibold transition ${cls}`}
                   >
                     {icon}
                     <span>{label}</span>

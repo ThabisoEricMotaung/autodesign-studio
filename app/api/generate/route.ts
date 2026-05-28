@@ -17,6 +17,9 @@ type BrandKitInput = {
   secondaryColor?: unknown;
   accentColor?: unknown;
   fontStyle?: unknown;
+  tone?: unknown;
+  visualStyle?: unknown;
+  industry?: unknown;
 };
 
 type CurrentDesignInput = {
@@ -194,6 +197,9 @@ const sanitizeBrandKit = (brandKit?: BrandKitInput) => {
     secondaryColor: HEX_COLOR_PATTERN.test(secondaryColor) ? secondaryColor : '#6366f1',
     accentColor: HEX_COLOR_PATTERN.test(accentColor) ? accentColor : '#8b5cf6',
     fontStyle: sanitizeText(brandKit.fontStyle, 32),
+    tone: sanitizeText(brandKit.tone, 80),
+    visualStyle: sanitizeText(brandKit.visualStyle, 120),
+    industry: sanitizeText(brandKit.industry, 80),
   };
 };
 
@@ -462,7 +468,7 @@ export async function POST(request: NextRequest) {
       }
 
       const brandContext = brandKit?.businessName
-        ? `Brand kit: business name "${brandKit.businessName}", primary color ${brandKit.primaryColor}, secondary color ${brandKit.secondaryColor}, accent color ${brandKit.accentColor}, preferred font style ${brandKit.fontStyle}.`
+        ? `Brand kit: business name "${brandKit.businessName}", primary color ${brandKit.primaryColor}, secondary color ${brandKit.secondaryColor}, accent color ${brandKit.accentColor}, preferred font style ${brandKit.fontStyle}, personality "${brandKit.tone || 'professional'}", visual style "${brandKit.visualStyle || 'balanced premium'}", industry "${brandKit.industry || ''}".`
         : 'No brand kit name was provided.';
 
       const currentDesignContext = JSON.stringify({
@@ -585,7 +591,7 @@ Optimize for social platforms with concise, engaging language. Return only valid
     }
 
     if (brandKit?.businessName) {
-      systemPrompt += ` Use the brand name "${brandKit.businessName}" in the flyer header or supporting copy. Reflect this brand kit in the writing and imagePrompt: primary color ${brandKit.primaryColor}, secondary color ${brandKit.secondaryColor}, accent color ${brandKit.accentColor}, preferred font style ${brandKit.fontStyle}.`;
+      systemPrompt += ` Use the brand name "${brandKit.businessName}" in the flyer header or supporting copy. Reflect this brand kit in the writing and imagePrompt: primary color ${brandKit.primaryColor}, secondary color ${brandKit.secondaryColor}, accent color ${brandKit.accentColor}, preferred font style ${brandKit.fontStyle}, personality "${brandKit.tone || 'professional'}", visual style "${brandKit.visualStyle || 'balanced premium'}", industry "${brandKit.industry || ''}". Keep typography, spacing rhythm, CTA styling, visual density, palette, and composition consistent with that identity.`;
     }
 
     let parsedData: Record<string, unknown>;

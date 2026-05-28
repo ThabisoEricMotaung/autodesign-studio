@@ -396,7 +396,7 @@ export default function CanvasToolbar({
                 Replace
               </button>
 
-              {/* Regenerate */}
+              {/* Remake */}
               <button
                 onClick={onRegenerateImage}
                 disabled={isRegenerating}
@@ -413,7 +413,7 @@ export default function CanvasToolbar({
                     <path d="M7 1.5h4V5.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 )}
-                {isRegenerating ? 'Generating…' : 'Regenerate'}
+                {isRegenerating ? 'Remaking...' : 'Remake'}
               </button>
             </>
           )}

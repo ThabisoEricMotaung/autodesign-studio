@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ContrastManager from "@/components/ContrastManager";
 import ThemeToggle from "@/components/ThemeToggle";
+import UpScrollButton from "@/components/UpScrollButton";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,8 +16,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AutoDesign Studio - AI-Powered Design Creation",
-  description: "Create stunning flyers, posters, and social media content with AI. Modern luxury UI for professional designs.",
+  title: "AutoDesign Studio - Smart Design Creation",
+  description: "Create stunning flyers, posters, and social media content with a modern luxury workspace for professional designs.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 const themeInitScript = `
@@ -53,6 +59,7 @@ export default function RootLayout({
         <ContrastManager />
         <ThemeToggle />
         {children}
+        <UpScrollButton />
       </body>
     </html>
   );

@@ -23,6 +23,12 @@ type BrandKit = {
   visualStyle?: string; primaryColor?: string; accentColor?: string;
 };
 type ViewMode = 'weekly' | 'monthly' | 'flow';
+type PersistedCalendarState = {
+  phase: 'setup' | 'calendar';
+  calendarData: CalendarData | null;
+  selectedItemId: string | null;
+  view: ViewMode;
+};
 
 const PLATFORMS: Record<string, { label: string; color: string; icon: string }> = {
   instagram: { label: 'Instagram', color: 'text-pink-400', icon: '📸' },
@@ -212,7 +218,7 @@ function SetupForm({
     setDuration(DATE_PRESETS.includes(days as DurationPreset) ? days as DurationPreset : 'custom');
   };
 
-  const useExample = (label = 'Restaurant weekend specials') => {
+  const applyExample = (label = 'Restaurant weekend specials') => {
     setDesc(EXAMPLE_BRIEFS[label]);
     if (label.includes('Restaurant')) setIndustry('food-beverage');
     if (label.includes('Beauty')) setIndustry('beauty');
@@ -230,7 +236,7 @@ function SetupForm({
   const improveBrief = () => {
     const clean = desc.trim();
     if (!clean) {
-      useExample();
+      applyExample();
       return;
     }
     const lower = clean.toLowerCase();
@@ -266,10 +272,10 @@ function SetupForm({
       <div className="text-center mb-8">
         <div className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-400/[0.08] border border-cyan-400/20 rounded-full text-cyan-300 text-sm mb-5 backdrop-blur-xl">
           <Sparkles className="w-4 h-4" />
-          AI Content Calendar
+          Content Calendar
         </div>
         <h2 className="text-2xl font-bold text-white mb-2 tracking-tight">Plan Your Content Campaign</h2>
-        <p className="text-slate-400 text-sm">Describe your business and AI will build a complete content calendar</p>
+        <p className="text-slate-400 text-sm">Describe your business and the studio will build a complete content calendar.</p>
       </div>
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
       <div className="glass-card min-w-0 rounded-2xl p-5 md:p-6 space-y-5">
@@ -285,7 +291,7 @@ function SetupForm({
           <p className="text-xs leading-5 text-slate-500">Mention your offer, audience, goal, and location if it changes the message.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => useExample()} className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/16">Use Example</button>
+          <button type="button" onClick={() => applyExample()} className="rounded-full border border-cyan-300/25 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/16">Use Example</button>
           <button type="button" onClick={improveBrief} className="rounded-full border border-white/12 bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.1]">Improve Brief</button>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -345,7 +351,7 @@ function SetupForm({
           className="w-full py-3 btn-primary-cinema rounded-xl font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
         >
           {isGenerating ? (
-            <><Loader2 className="w-4 h-4 animate-spin" /> Generating Campaign...</>
+            <><Loader2 className="w-4 h-4 animate-spin" /> Building Campaign...</>
           ) : (
             <><Sparkles className="w-4 h-4" /> Generate Content Calendar</>
           )}
@@ -367,7 +373,7 @@ function SetupForm({
             <button
               key={chip}
               type="button"
-              onClick={() => useExample(chip)}
+              onClick={() => applyExample(chip)}
               className="rounded-full border border-white/10 bg-white/[0.055] px-3 py-1.5 text-left text-xs font-semibold text-slate-200 transition hover:border-cyan-300/25 hover:bg-cyan-400/10 hover:text-cyan-100"
             >
               {chip}
@@ -399,7 +405,7 @@ function GeneratingState() {
       </div>
       <h3 className="text-xl font-bold text-white mb-2 tracking-tight">Building Your Campaign</h3>
       <p className="text-slate-400 text-sm text-center max-w-sm">
-        AI is crafting your personalised content calendar with strategic timing and platform-specific posts…
+        The studio is crafting your personalised content calendar with strategic timing and platform-specific posts...
       </p>
       <div className="mt-6 flex gap-2">
         {[0, 1, 2].map((i) => (
@@ -429,31 +435,34 @@ function ContentCard({
   return (
     <div
       onClick={onClick}
-      className={`calendar-content-card relative p-3 rounded-xl cursor-pointer`}
+      className="calendar-content-card relative flex min-h-[12rem] flex-col gap-3 rounded-xl p-3.5"
     >
-      <div className="flex items-start justify-between mb-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-base">{platform?.icon ?? '📱'}</span>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="text-base">{platform?.icon ?? 'Post'}</span>
           <span className={`text-xs font-medium ${platform?.color ?? 'text-white'}`}>
             {platform?.label ?? item.platform}
           </span>
         </div>
-        <span className={`text-[0.6rem] font-semibold px-1.5 py-0.5 rounded-full border ${phaseLabelStyle}`}>
+        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[0.65rem] font-semibold ${phaseLabelStyle}`}>
           {item.phase}
         </span>
       </div>
-      <p className="text-sm font-medium text-white mb-1 line-clamp-2">{item.headline}</p>
-      <div className="flex items-center gap-1 mb-2">
-        <span className={`text-xs ${contentType?.color ?? 'text-white/50'}`}>
+      <div className="min-w-0 flex-1 space-y-2">
+        <p className="text-sm font-semibold leading-5 text-white">{item.headline}</p>
+        <p className="line-clamp-3 text-xs leading-5 text-slate-300">{item.caption}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={`rounded-full border border-white/10 bg-white/[0.04] px-2 py-1 text-xs ${contentType?.color ?? 'text-white/50'}`}>
           {contentType?.icon} {contentType?.label ?? item.contentType}
         </span>
       </div>
       {onGenerateAsset && (
         <button
           onClick={(e) => { e.stopPropagation(); onGenerateAsset(item); }}
-          className="mt-1.5 w-full py-1.5 text-xs bg-white/[0.07] hover:bg-white/[0.12] rounded-lg text-slate-300 hover:text-white transition-all border border-white/[0.08] hover:border-white/[0.14]"
+          className="mt-auto min-h-10 w-full rounded-xl border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:border-cyan-300/35 hover:bg-cyan-300/16"
         >
-          Generate Asset
+          Generate design from this item
         </button>
       )}
     </div>
@@ -631,7 +640,7 @@ function FlowView({
               <span className="text-white/50 text-sm">{phaseItems.length} posts</span>
               {phaseData && (
                 <span className="text-white/40 text-xs">
-                  {phaseData.start} → {phaseData.end}
+                  {phaseData.start} to {phaseData.end}
                 </span>
               )}
               {phaseData?.percentage && (
@@ -680,12 +689,12 @@ function DetailPanel({
       >
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2">
-            <span className="text-2xl">{platform?.icon ?? '📱'}</span>
+            <span className="text-2xl">{platform?.icon ?? 'Post'}</span>
             <div>
               <div className={`text-sm font-semibold ${platform?.color ?? 'text-white'}`}>
                 {platform?.label ?? item.platform}
               </div>
-              <div className="text-xs text-white/40">{item.date} · {item.dayOfWeek}</div>
+              <div className="text-xs text-white/40">{item.date} | {item.dayOfWeek}</div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -704,7 +713,7 @@ function DetailPanel({
         <div>
           <h3 className="text-lg font-bold text-white mb-1">{item.headline}</h3>
           <span className={`text-xs ${contentType?.color ?? 'text-white/50'}`}>
-            {contentType?.icon} {contentType?.label ?? item.contentType} · {item.format}
+            {contentType?.icon} {contentType?.label ?? item.contentType} | {item.format}
           </span>
         </div>
 
@@ -749,7 +758,7 @@ function DetailPanel({
             onClick={() => { onGenerateAsset(item); onClose(); }}
             className="w-full py-3 btn-primary-cinema rounded-xl font-semibold text-white flex items-center justify-center gap-2"
           >
-            <Zap className="w-4 h-4" /> Generate Design Asset
+            <Zap className="w-4 h-4" /> Generate design from this item
           </button>
         )}
       </div>
@@ -826,6 +835,40 @@ export default function ContentCalendar({
   const [selectedItem, setSelectedItem] = useState<CalendarItem | null>(null);
   const [view, setView] = useState<ViewMode>('weekly');
   const [error, setError] = useState<string | null>(null);
+  const hydratedRef = useRef(false);
+  const [storageReady, setStorageReady] = useState(false);
+  const storageKey = useMemo(() => `autodesign-content-calendar:${userEmail ?? 'demo'}`, [userEmail]);
+
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as PersistedCalendarState;
+      if (saved.calendarData) {
+        setCalendarData(saved.calendarData);
+        setPhase(saved.phase === 'calendar' ? 'calendar' : 'setup');
+        setView(saved.view === 'monthly' || saved.view === 'flow' ? saved.view : 'weekly');
+        setSelectedItem(saved.calendarData.items.find((item) => item.id === saved.selectedItemId) ?? null);
+      }
+    } catch {
+      window.localStorage.removeItem(storageKey);
+    } finally {
+      setStorageReady(true);
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    const payload: PersistedCalendarState = {
+      phase: phase === 'calendar' ? 'calendar' : 'setup',
+      calendarData,
+      selectedItemId: selectedItem?.id ?? null,
+      view,
+    };
+    window.localStorage.setItem(storageKey, JSON.stringify(payload));
+  }, [calendarData, phase, selectedItem?.id, storageKey, storageReady, view]);
 
   const handleGenerate = useCallback(async (params: Record<string, unknown>) => {
     setPhase('generating');
@@ -861,7 +904,8 @@ export default function ContentCalendar({
     setPhase('setup');
     setError(null);
     setSelectedItem(null);
-  }, []);
+    window.localStorage.removeItem(storageKey);
+  }, [storageKey]);
 
   return (
     <div className="flex h-full min-w-0 flex-col" data-tour="content-calendar">

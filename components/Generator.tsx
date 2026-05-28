@@ -582,7 +582,7 @@ const buildPromptCoachingMessages = ({
   const trimmedPrompt = promptText.trim();
 
   if (!trimmedPrompt && !brief.trim()) {
-    messages.push('Start with a simple idea and the AI will craft a premium brief for you.');
+    messages.push('Start with a simple idea and the studio will craft a premium brief for you.');
   }
 
   if (trimmedHeadline.length > CONTENT_LIMITS.headline.recommendedChars) {
@@ -1219,8 +1219,11 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           `Use the brand name in the flyer copy where it feels natural.`,
           `Brand colors: primary ${brandKit.primaryColor}, secondary ${brandKit.secondaryColor}, accent ${brandKit.accentColor}.`,
           `Preferred font style: ${brandKit.fontStyle}.`,
+          brandKit.tone ? `Brand personality: ${brandKit.tone}.` : '',
+          brandKit.visualStyle ? `Visual tone and composition style: ${brandKit.visualStyle}.` : '',
+          brandKit.tagline ? `Brand tagline: ${brandKit.tagline}.` : '',
           `Design request: ${activePrompt}`,
-        ].join('\n');
+        ].filter(Boolean).join('\n');
       }
 
       const response = await fetchWithTimeout('/api/generate', {
@@ -1238,6 +1241,9 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
             secondaryColor: brandKit.secondaryColor,
             accentColor: brandKit.accentColor,
             fontStyle: brandKit.fontStyle,
+            tone: brandKit.tone,
+            visualStyle: brandKit.visualStyle,
+            industry: brandKit.industry,
           } : undefined
         }),
         signal: controller.signal,
@@ -1449,11 +1455,11 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
         <div className="mb-5 flex items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-amber-200/15 bg-amber-200/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.22em] text-amber-100">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-300/15 text-[0.65rem]">AI</span>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-300/15 text-[0.65rem]">S</span>
               Smart Prompt Builder
             </div>
             <h2 className="mt-3 text-2xl font-semibold text-white">Start with simple choices</h2>
-            <p className="mt-1 max-w-2xl text-sm text-slate-300">Describe your event in simple words. AI will enhance the design automatically.</p>
+            <p className="mt-1 max-w-2xl text-sm text-slate-300">Describe your event in simple words. The studio will enhance the design automatically.</p>
           </div>
           <div className="hidden rounded-full bg-white/10 px-4 py-2 text-sm text-slate-200 sm:block">
             {type.charAt(0).toUpperCase() + type.slice(1)} mode
@@ -1543,7 +1549,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                   className="inline-flex items-center gap-2 rounded-full border border-cyan-200/25 bg-cyan-200/12 px-3 py-1.5 text-xs font-semibold text-cyan-100 shadow-[0_10px_30px_rgba(34,211,238,0.12)] transition hover:scale-[1.02] hover:bg-cyan-200/18 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {autofillLoading && <span className="h-3 w-3 animate-spin rounded-full border border-cyan-100/30 border-t-cyan-100" />}
-                  âœ¨ Auto Fill
+                  Auto Fill
                 </button>
                 <button type="button" onClick={autoEnhancePrompt} className="rounded-full border border-cyan-200/20 bg-cyan-200/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-200/15">Auto Enhance</button>
               </div>
@@ -1552,7 +1558,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                   <label className="text-sm font-semibold text-white" htmlFor="brand-event-description">Describe Your Brand / Event</label>
-                  <p className="mt-0.5 text-xs text-slate-300">Describe your event naturally. AI will guide the creative direction.</p>
+                  <p className="mt-0.5 text-xs text-slate-300">Describe your event naturally. The helper will guide the creative direction.</p>
                 </div>
                 <span className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-cyan-100/80">
                   {autofillLoading ? 'Analyzing brief' : 'Local smart autofill'}
@@ -1588,7 +1594,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                 <span className="mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.65)]" />
                 <p className="text-xs leading-5 text-secondary">
                   <span className="font-semibold text-helper">{eventType}</span>
-                  {' '}â€” {currentSuggestion.mood} Â· {currentSuggestion.visualStyle} Â· {currentSuggestion.colorTheme}
+                  {' '}- {currentSuggestion.mood} | {currentSuggestion.visualStyle} | {currentSuggestion.colorTheme}
                 </p>
               </div>
             )}
@@ -1601,7 +1607,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.85)]" />
                       Creative Intelligence
                     </div>
-                    <p className="text-2xl font-semibold tracking-tight text-primary">AI Assistant</p>
+                    <p className="text-2xl font-semibold tracking-tight text-primary">Creative Assistant</p>
                     <p className="max-w-2xl text-sm leading-relaxed text-secondary">Refine headline, CTA, and visual direction with intelligent creative guidance.</p>
                   </div>
                   <button
@@ -1736,15 +1742,15 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Mood</label>
-                <DarkDropdown value={mood} options={MOOD_OPTIONS} onChange={handleMoodChange} ariaLabel="Mood" placeholder="AI will suggest a mood" />
+                <DarkDropdown value={mood} options={MOOD_OPTIONS} onChange={handleMoodChange} ariaLabel="Mood" placeholder="Suggest a mood" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Visual Style</label>
-                <DarkDropdown value={visualStyle} options={VISUAL_STYLE_OPTIONS} onChange={handleVisualStyleChange} ariaLabel="Visual Style" placeholder="AI will suggest a style" />
+                <DarkDropdown value={visualStyle} options={VISUAL_STYLE_OPTIONS} onChange={handleVisualStyleChange} ariaLabel="Visual Style" placeholder="Suggest a style" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Color Theme</label>
-                <DarkDropdown value={colorTheme} options={COLOR_THEME_OPTIONS} onChange={handleColorThemeChange} ariaLabel="Color Theme" placeholder="AI will suggest colors" />
+                <DarkDropdown value={colorTheme} options={COLOR_THEME_OPTIONS} onChange={handleColorThemeChange} ariaLabel="Color Theme" placeholder="Suggest colors" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Location</label>

@@ -111,7 +111,7 @@ function LayoutCard({
     >
       {isRecommended && (
         <div className="absolute -top-2.5 left-3 z-10 flex items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-400/15 px-2 py-0.5">
-          <span className="text-[0.55rem] font-bold uppercase tracking-widest text-cyan-200">AI Pick</span>
+          <span className="text-[0.55rem] font-bold uppercase tracking-widest text-cyan-200">Suggested</span>
           <span className="text-[0.55rem] text-cyan-400">{confidence}%</span>
         </div>
       )}
@@ -201,7 +201,7 @@ export default function LayoutAdvisor({
             <p className="text-sm font-semibold text-white">Layout Intelligence</p>
             {analysis.confidence > 0 && (
               <p className="text-[0.65rem] text-slate-400">
-                AI recommends <span className="text-cyan-300">{LAYOUT_PROFILES[analysis.recommended].name}</span>
+                Suggested layout: <span className="text-cyan-300">{LAYOUT_PROFILES[analysis.recommended].name}</span>
                 <span className="ml-1 text-slate-500">({analysis.confidence}% confidence)</span>
               </p>
             )}
@@ -242,7 +242,7 @@ export default function LayoutAdvisor({
           </div>
           {value === null && analysis.confidence > 0 && (
             <span className="shrink-0 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-[0.55rem] font-bold uppercase tracking-widest text-cyan-200">
-              AI Pick
+              Suggested
             </span>
           )}
         </div>
