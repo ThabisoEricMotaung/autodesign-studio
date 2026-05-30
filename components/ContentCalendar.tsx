@@ -272,7 +272,7 @@ function SetupForm({
       <div className="text-center mb-8">
         <div className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-400/[0.08] border border-cyan-400/20 rounded-full text-cyan-300 text-sm mb-5 backdrop-blur-xl">
           <Sparkles className="w-4 h-4" />
-          Content Calendar
+          Content calendar
         </div>
         <h2 className="text-2xl font-bold text-white mb-2 tracking-tight">Plan Your Content Campaign</h2>
         <p className="text-slate-400 text-sm">Describe your business and the studio will build a complete content calendar.</p>
@@ -353,7 +353,7 @@ function SetupForm({
           {isGenerating ? (
             <><Loader2 className="w-4 h-4 animate-spin" /> Building Campaign...</>
           ) : (
-            <><Sparkles className="w-4 h-4" /> Generate Content Calendar</>
+            <><Sparkles className="w-4 h-4" /> Generate content calendar</>
           )}
         </button>
       </div>
@@ -734,7 +734,7 @@ function DetailPanel({
 
         {item.cta && (
           <div className="glass-card rounded-xl p-3">
-            <div className="text-[0.6rem] font-semibold text-slate-500 mb-1.5 uppercase tracking-widest">Call to Action</div>
+            <div className="text-[0.6rem] font-semibold text-slate-500 mb-1.5 uppercase tracking-widest">Call to action</div>
             <p className="text-sm text-white font-medium">{item.cta}</p>
           </div>
         )}
@@ -799,7 +799,7 @@ function CampaignHeader({
           onClick={onReset}
           className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.04] px-3 py-2 text-xs text-slate-400 transition-all hover:border-white/[0.15] hover:bg-white/[0.08] hover:text-white"
         >
-          <RefreshCw className="w-3 h-3" /> New Campaign
+          <RefreshCw className="w-3 h-3" /> New campaign
         </button>
       </div>
       <div className="scroll-x-safe flex w-full items-center gap-1 rounded-xl p-1 tab-bar-glass sm:w-fit">

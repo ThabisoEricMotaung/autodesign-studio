@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Pencil, CalendarDays, FolderOpen, Palette,
-  LogOut, Lock, Clock, Layers, Wand2, Users,
+  LogOut, Lock, Clock, Layers, Wand2, Users, LayoutGrid,
   Menu, X, ArrowUpRight, HelpCircle, CheckCircle2, Volume2, VolumeX, Video,
 } from 'lucide-react';
 import Generator from '@/components/Generator';
@@ -17,12 +17,25 @@ import BrandDNADashboard from '@/components/BrandDNADashboard';
 import WorkspaceSidebar from '@/components/WorkspaceSidebar';
 import WorkspaceModal from '@/components/WorkspaceModal';
 import HelpAssistant from '@/components/HelpAssistant';
+import TemplateMarketplace from '@/components/TemplateMarketplace';
+import UsageCard from '@/components/UsageCard';
+import ActivityFeed from '@/components/ActivityFeed';
+import BrandManager from '@/components/BrandManager';
+import CommandCenter from '@/components/CommandCenter';
+import UpgradeModal from '@/components/UpgradeModal';
 import type { FlyerTemplate } from '@/components/Generator';
 import type { BrandKit, SavedProject } from '@/components/FlyerEditor';
 import {
   getProfile, signOut as authSignOut, consumeWelcomeFlag, type UserProfile,
 } from '@/lib/auth';
 import { loadProjects, type GeneratorContext } from '@/lib/projects';
+import { type TemplateGeneratorPayload } from '@/lib/templates';
+import {
+  loadCreditState, loadUsageEvents, checkCredits, consumeCredits,
+  type CreditState, type UsageEvent, type UsageEventType,
+} from '@/lib/credits';
+import { learnFromGeneration } from '@/lib/brandManager';
+import type { GenerationAction } from '@/components/Generator';
 import {
   loadBrandKits, getActiveBrandKitId, toFlyerBrandKit, type SavedBrandKit,
 } from '@/lib/brandKit';
@@ -32,7 +45,7 @@ import {
   ensureDefaultWorkspace, type Workspace,
 } from '@/lib/workspaces';
 
-type WorkspaceMode = 'overview' | 'studio' | 'calendar';
+type WorkspaceMode = 'overview' | 'studio' | 'calendar' | 'templates';
 type TourStep = {
   title: string;
   body: string;
@@ -74,7 +87,7 @@ const TOUR_STEPS: TourStep[] = [
     mode: 'overview',
   },
   {
-    title: 'Design Studio',
+    title: 'Design studio',
     body: 'Generate campaign assets, restore saved work, and move from brief to editable design.',
     narration: 'This is your Design Studio. ... It is where a simple idea becomes an editable campaign asset, ready for refinement and export.',
     mobileNarration: 'This is your Design Studio, where ideas become editable campaign assets.',
@@ -98,10 +111,10 @@ const TOUR_STEPS: TourStep[] = [
     mode: 'studio',
   },
   {
-    title: 'Content Calendar',
+    title: 'Content calendar',
     body: 'Plan a full campaign calendar and generate individual design assets from scheduled ideas.',
-    narration: 'The Content Calendar gives your campaign a rhythm. ... Plan ideas over time, then turn scheduled moments into focused visual assets.',
-    mobileNarration: 'The Content Calendar helps you plan campaign ideas over time.',
+    narration: 'The content calendar gives your campaign a rhythm. ... Plan ideas over time, then turn scheduled moments into focused visual assets.',
+    mobileNarration: 'The content calendar helps you plan campaign ideas over time.',
     target: '[data-tour="calendar-tab"]',
     mode: 'calendar',
   },
@@ -257,16 +270,17 @@ function FeatureCard({
 }
 
 // Page tabs
-const NAV_TABS: { id: WorkspaceMode; label: string; icon: React.ElementType }[] = [
-  { id: 'overview',  label: 'Overview',        icon: LayoutDashboard },
-  { id: 'studio',    label: 'Design Studio',   icon: Pencil          },
-  { id: 'calendar',  label: 'Content Calendar', icon: CalendarDays    },
+const NAV_TABS: { id: WorkspaceMode; label: string; icon: React.ElementType; badge?: string }[] = [
+  { id: 'overview',   label: 'Overview',          icon: LayoutDashboard               },
+  { id: 'studio',     label: 'Design studio',     icon: Pencil                        },
+  { id: 'templates',  label: 'Templates',         icon: LayoutGrid, badge: 'New'      },
+  { id: 'calendar',   label: 'Content calendar',  icon: CalendarDays, badge: 'Smart'  },
 ];
 
 function PageTabs({ mode, onChange }: { mode: WorkspaceMode; onChange: (m: WorkspaceMode) => void }) {
   return (
-    <div className="flex items-end gap-0.5 overflow-x-auto">
-      {NAV_TABS.map(({ id, label, icon: Icon }) => (
+    <div className="flex items-end gap-0.5 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+      {NAV_TABS.map(({ id, label, icon: Icon, badge }) => (
         <button
           key={id}
           type="button"
@@ -278,9 +292,13 @@ function PageTabs({ mode, onChange }: { mode: WorkspaceMode; onChange: (m: Works
         >
           <Icon className="h-3.5 w-3.5" />
           {label}
-          {id === 'calendar' && (
-            <span className="rounded ai-badge-live border border-indigo-500/[0.20] bg-indigo-500/[0.12] px-1 py-px text-[9px] font-bold uppercase tracking-wider text-indigo-400">
-              Smart
+          {badge && (
+            <span className={`rounded border px-1 py-px text-[9px] font-bold uppercase tracking-wider ${
+              id === 'templates'
+                ? 'border-violet-500/[0.28] bg-violet-500/[0.14] text-violet-300'
+                : 'ai-badge-live border-indigo-500/[0.20] bg-indigo-500/[0.12] text-indigo-400'
+            }`}>
+              {badge}
             </span>
           )}
           {mode === id && (
@@ -595,7 +613,7 @@ function StudioWalkthrough({
               onClick={onPause}
               className="studio-tour-button studio-tour-button-soft"
             >
-              Pause Tour
+              Pause tour
             </button>
             <button
               type="button"
@@ -603,7 +621,7 @@ function StudioWalkthrough({
               aria-label="Exit Studio Walkthrough"
               className="studio-tour-button studio-tour-button-soft"
             >
-              Stop Tour
+              Stop tour
             </button>
           </div>
           <div className="studio-tour-control-group">
@@ -722,7 +740,7 @@ function OnboardingPrompt({
               onClick={onStart}
               className="inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-5 text-sm font-semibold text-white shadow-[0_16px_40px_rgba(56,189,248,0.20)] transition hover:scale-[1.01]"
             >
-              Start Tour
+              Start tour
             </button>
             <button
               type="button"
@@ -852,14 +870,18 @@ export default function Dashboard() {
   const [tourOpen, setTourOpen]                         = useState(false);
   const [tourStepIndex, setTourStepIndex]               = useState(0);
   const [workspaceModal, setWorkspaceModal]             = useState<{ open: boolean; ws?: Workspace | null }>({ open: false });
+  const [creditState, setCreditState]   = useState<CreditState | null>(null);
+  const [usageEvents, setUsageEvents]   = useState<UsageEvent[]>([]);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
+  const isRestoringModeRef = useRef(false);
 
   useEffect(() => {
     const p = getProfile();
     if (!p) { router.push('/auth/signin'); return; }
     setProfile(p);
     const savedMode = window.localStorage.getItem(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`) as WorkspaceMode | null;
-    if (savedMode === 'overview' || savedMode === 'studio' || savedMode === 'calendar') setMode(savedMode);
+    if (savedMode === 'overview' || savedMode === 'studio' || savedMode === 'calendar' || savedMode === 'templates') setMode(savedMode);
     setShowWelcome(consumeWelcomeFlag());
     setSavedProjects(loadProjects<SavedProject>(p.email));
     const kits = loadBrandKits(p.email);
@@ -881,6 +903,10 @@ export default function Dashboard() {
     const status = readTourStatus(p.email);
     setTourStatus(status);
     if (status === 'not_started') setTourPromptOpen(true);
+    // Load credits
+    const cs = loadCreditState(p.email);
+    setCreditState(cs);
+    setUsageEvents(loadUsageEvents(p.email));
     setIsLoading(false);
   }, [router]);
 
@@ -929,6 +955,50 @@ export default function Dashboard() {
 
   const handleSignOut = () => { authSignOut(); router.push('/'); };
 
+  const handleCreditCheck = useCallback((action: GenerationAction): { allowed: boolean; reason?: string } => {
+    if (!creditState || !profile) return { allowed: true };
+    const type: UsageEventType = action === 'campaign' ? 'campaign' : 'design';
+    const result = checkCredits(creditState, type);
+    return { allowed: result.allowed, reason: result.reason };
+  }, [creditState, profile]);
+
+  const handleCreditConsume = useCallback((action: GenerationAction) => {
+    if (!creditState || !profile) return;
+    const type: UsageEventType = action === 'campaign' ? 'campaign' : 'design';
+    const desc = action === 'campaign' ? 'Campaign set generated' : 'Design generated';
+    const { state: next } = consumeCredits(profile.email, creditState, type, desc);
+    setCreditState(next);
+    setUsageEvents(loadUsageEvents(profile.email));
+  }, [creditState, profile]);
+
+  const handleBrandLearn = useCallback((data: {
+    eventType: string; mood: string; visualStyle: string; colorTheme: string;
+    fontStyle: string; headline: string; cta: string; targetAudience: string; designType: string;
+  }) => {
+    if (!profile) return;
+    learnFromGeneration({
+      userEmail:      profile.email,
+      workspaceId:    activeWorkspaceId ?? undefined,
+      ...data,
+    });
+  }, [profile, activeWorkspaceId]);
+
+  const handleUseTemplate = useCallback((payload: TemplateGeneratorPayload) => {
+    setGeneratorContext({
+      ...payload.context,
+      briefDescription: payload.briefDescription,
+      headline: payload.headline,
+      cta: payload.cta,
+      designType: payload.designType,
+    });
+    setGeneratorKey((k) => k + 1);
+    handleModeChange('studio');
+    setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 100);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleGenerateCalendarAsset = useCallback((item: CalendarItem) => {
     revokeBlobUrls(generatedDesign);
     setGeneratedDesign({
@@ -954,8 +1024,27 @@ export default function Dashboard() {
   const handleModeChange = (nextMode: WorkspaceMode) => {
     setMode(nextMode);
     if (profile) window.localStorage.setItem(`${WORKSPACE_MODE_STORAGE_KEY}:${profile.email}`, nextMode);
+    if (typeof window !== 'undefined' && !isRestoringModeRef.current) {
+      window.history.pushState({ autodesignMode: nextMode }, '', window.location.pathname);
+    }
     setMobileSidebarOpen(false);
   };
+
+  useEffect(() => {
+    if (!profile || typeof window === 'undefined') return;
+    window.history.replaceState({ autodesignMode: mode }, '', window.location.pathname);
+    const onPopState = (event: PopStateEvent) => {
+      const nextMode = event.state?.autodesignMode as WorkspaceMode | undefined;
+      if (!nextMode) return;
+      isRestoringModeRef.current = true;
+      setMode(nextMode);
+      window.localStorage.setItem(`${WORKSPACE_MODE_STORAGE_KEY}:${profile.email}`, nextMode);
+      setMobileSidebarOpen(false);
+      window.setTimeout(() => { isRestoringModeRef.current = false; }, 0);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [mode, profile]);
 
   const handleTourStepChange = (index: number) => {
     const nextIndex = Math.max(0, Math.min(TOUR_STEPS.length - 1, index));
@@ -1017,7 +1106,7 @@ export default function Dashboard() {
     : null;
   const totalMembers = activeWorkspace?.members?.length ?? 0;
   const activeWorkspaceName = activeWorkspace?.name ?? 'Workspace';
-  const tourButtonLabel = tourStatus === 'not_started' ? 'Start Tour' : 'Replay Tour';
+  const tourButtonLabel = tourStatus === 'not_started' ? 'Start tour' : 'Replay tour';
 
   if (isLoading) {
     return (
@@ -1033,201 +1122,18 @@ export default function Dashboard() {
     );
   }
 
-  // Overview tab
-  const overviewContent = (
-    <div className="space-y-6 sm:space-y-8" data-tour="overview-dashboard">
-      {/* Intelligence command */}
-      <div className="dashboard-hero-grid grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <section className="hero-command-card relative overflow-hidden rounded-2xl border p-5 sm:p-6 lg:col-span-2">
-          <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="max-w-xl min-w-0">
-              <div className="ai-status-pill mb-4 inline-flex items-center gap-2 rounded-full px-3 py-1">
-                <span className="ai-pulse-dot" />
-                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200/90">
-                  Creative engine online
-                </span>
-              </div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#66748b]">
-                {activeWorkspaceName}
-              </p>
-              <h1 className="mt-2 max-w-2xl text-[clamp(1.55rem,7vw,2rem)] font-semibold leading-tight tracking-tight text-white sm:text-3xl">
-                Creative intelligence command center
-              </h1>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-[#8c98ab]">
-                Generate campaigns, protect brand systems, and move from prompt to polished asset with a calmer operating layer.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleModeChange('studio')}
-              className="btn-command-glow inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold text-white"
-            >
-              <Wand2 className="h-4 w-4" />
-              Open Studio
-            </button>
-          </div>
-          <div className="hero-signal-row relative z-10 mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <div className="mini-signal rounded-xl px-3 py-3">
-              <span>Workspace focus</span>
-              <strong>{activeWorkspace?.industry?.replace(/-/g, ' ') ?? 'creative ops'}</strong>
-            </div>
-            <div className="mini-signal rounded-xl px-3 py-3">
-              <span>Brand system</span>
-              <strong>{activeBrandKit ? 'active' : 'ready'}</strong>
-            </div>
-            <div className="mini-signal rounded-xl px-3 py-3">
-              <span>Production state</span>
-              <strong>{savedProjects.length ? 'in motion' : 'new slate'}</strong>
-            </div>
-          </div>
-        </section>
-
-        <aside className="intelligence-rail relative overflow-hidden rounded-2xl border p-5">
-          <div className="relative z-10">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#66748b]">Assistant signal</p>
-                <h2 className="mt-1 text-base font-semibold text-white">Next best action</h2>
-              </div>
-              <div className="ai-core-ring flex h-10 w-10 items-center justify-center rounded-xl">
-                <Wand2 className="h-4 w-4 text-cyan-200" />
-              </div>
-            </div>
-            <div className="space-y-3">
-              <div className="signal-card rounded-xl p-3">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-200/70">Suggested</span>
-                <p className="mt-1 text-sm font-medium text-white">
-                  {activeBrandKit ? `Create with ${activeBrandKit.businessName || 'active brand kit'}` : 'Set an active brand kit'}
-                </p>
-              </div>
-              <div className="signal-card rounded-xl p-3">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-violet-200/70">Recent context</span>
-                <p className="mt-1 text-sm font-medium text-white">
-                  {lastProject?.name ?? 'No saved creative context yet'}
-                </p>
-              </div>
-            </div>
-          </div>
-        </aside>
-      </div>
-
-      {/* Stats */}
-      <div>
-        <SectionLabel>At a glance</SectionLabel>
-        <div className="mt-3 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-4">
-          <StatCard
-            label="Projects"
-            value={savedProjects.length}
-            sub={savedProjects.length === 0 ? 'No designs yet' : `${savedProjects.length} design${savedProjects.length === 1 ? '' : 's'}`}
-            icon={FolderOpen}
-            accent
-          />
-          <StatCard
-            label="Brand Kits"
-            value={savedBrandKits.length}
-            sub={activeBrandKit ? (activeBrandKit.businessName || 'Unnamed kit') : 'None active'}
-            icon={Palette}
-          />
-          <StatCard
-            label="Last edit"
-            value={lastUpdated ?? '-'}
-            sub={lastProject?.name ?? 'No recent projects'}
-            icon={Clock}
-          />
-          <StatCard
-            label="Members"
-            value={totalMembers || '-'}
-            sub={totalMembers ? `In ${activeWorkspace?.name ?? 'workspace'}` : 'Solo workspace'}
-            icon={Users}
-          />
-        </div>
-      </div>
-
-      {/* Quick actions */}
-      <div>
-        <SectionLabel>Quick actions</SectionLabel>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <FeatureCard
-            title="Design Studio"
-            description="Generate flyers, posters, and social visuals from a simple prompt."
-            icon={Wand2}
-            iconBg="bg-indigo-500/15 text-indigo-400"
-            onClick={() => handleModeChange('studio')}
-            glowVariant="feature-indigo"
-          />
-          <FeatureCard
-            title="Content Calendar"
-            description="Plan a full campaign schedule with guided content and copy."
-            icon={CalendarDays}
-            iconBg="bg-violet-500/15 text-violet-400"
-            onClick={() => handleModeChange('calendar')}
-            glowVariant="feature-violet"
-          />
-          <FeatureCard
-            title="Batch Export"
-            description="Export all designs across multiple formats and resolutions at once."
-            icon={Layers}
-            iconBg="bg-amber-500/15 text-amber-400"
-            locked
-          />
-          <FeatureCard
-            title="Team Access"
-            description="Invite collaborators, assign roles, and manage workspace permissions."
-            icon={Users}
-            iconBg="bg-emerald-500/15 text-emerald-400"
-            locked
-          />
-        </div>
-      </div>
-
-      {/* Brand identity */}
-      {profile && (
-        <div>
-          <SectionLabel>Brand identity</SectionLabel>
-          <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-            <BrandDNADashboard
-              userEmail={profile.email}
-              workspaceId={activeWorkspaceId ?? undefined}
-              activeBrandKit={brandKit}
-              onApplyBrandKit={handleApplyBrandDNA}
-            />
-            <div className="surface-premium rounded-xl border border-white/[0.07] bg-[#111318] panel-surface" data-tour="brand-kits">
-              <BrandKitManager
-                brandKits={savedBrandKits}
-                userEmail={profile.email}
-                activeBrandKitId={activeBrandKitId}
-                onBrandKitsChange={setSavedBrandKits}
-                onActivate={handleBrandKitActivate}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Recent projects */}
-      {savedProjects.length > 0 && (
-        <div>
-          <div className="flex items-center justify-between">
-            <SectionLabel>Recent projects</SectionLabel>
-            <button
-              onClick={() => handleModeChange('studio')}
-              className="flex min-h-11 items-center gap-1 text-[11px] font-medium text-[#94a3b8] transition-colors hover:text-indigo-300 sm:min-h-0"
-            >
-              View all <ArrowUpRight className="h-3 w-3" />
-            </button>
-          </div>
-          <div className="surface-premium mt-3 rounded-xl border border-white/[0.07] bg-[#111318] panel-surface p-4">
-            <ProjectsPanel
-              projects={savedProjects.slice(0, 4)}
-              userEmail={profile?.email ?? ''}
-              onOpen={handleOpenProject}
-              onProjectsChange={setSavedProjects}
-            />
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  // Overview tab — Creative Intelligence Command Center
+  const overviewContent = profile ? (
+    <CommandCenter
+      userEmail={profile.email}
+      workspaceId={activeWorkspaceId ?? undefined}
+      projects={savedProjects}
+      activeBrandKit={activeBrandKit}
+      workspaceName={activeWorkspaceName}
+      onNavigate={handleModeChange}
+      onUpgrade={() => setUpgradeModalOpen(true)}
+    />
+  ) : null;
 
   // Studio tab
   const studioContent = (
@@ -1247,6 +1153,13 @@ export default function Dashboard() {
               activeBrandKitId={activeBrandKitId}
               onBrandKitsChange={setSavedBrandKits}
               onActivate={handleBrandKitActivate}
+            />
+          </div>
+          {/* Full brand manager panel in studio */}
+          <div className="lg:col-span-2">
+            <BrandManager
+              userEmail={profile.email}
+              workspaceId={activeWorkspaceId ?? undefined}
             />
           </div>
         </div>
@@ -1287,6 +1200,10 @@ export default function Dashboard() {
         brandKit={brandKit}
         restoredContext={generatorContext}
         onContextChange={setGeneratorContext}
+        onCreditCheck={handleCreditCheck}
+        onCreditConsume={handleCreditConsume}
+        onUpgradeRequest={() => setUpgradeModalOpen(true)}
+        onBrandLearn={handleBrandLearn}
       />
 
       {!generatedDesign && !showEditor && !projectToOpen && (
@@ -1403,7 +1320,7 @@ export default function Dashboard() {
               </>
             )}
             <span className="truncate text-[#94a3b8]">
-              {mode === 'overview' ? 'Overview' : mode === 'studio' ? 'Design Studio' : 'Content Calendar'}
+              {mode === 'overview' ? 'Overview' : mode === 'studio' ? 'Design studio' : mode === 'templates' ? 'Templates' : 'Content calendar'}
             </span>
           </div>
 
@@ -1458,6 +1375,9 @@ export default function Dashboard() {
             <section hidden={mode !== 'studio'} className={mode === 'studio' ? 'block' : 'hidden'}>
               {studioContent}
             </section>
+            <section hidden={mode !== 'templates'} className={mode === 'templates' ? 'block' : 'hidden'}>
+              <TemplateMarketplace onUseTemplate={handleUseTemplate} />
+            </section>
             <section hidden={mode !== 'calendar'} className={mode === 'calendar' ? 'block' : 'hidden'}>
               <ContentCalendar
                 brandKit={brandKit}
@@ -1498,6 +1418,13 @@ export default function Dashboard() {
         onClose={() => setIntroVideoOpen(false)}
       />
       <HelpAssistant />
+      {creditState && (
+        <UpgradeModal
+          open={upgradeModalOpen}
+          currentPlan={creditState.plan}
+          onClose={() => setUpgradeModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

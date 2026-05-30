@@ -5,7 +5,7 @@ import { toPng } from 'html-to-image';
 import type { BrandKit } from './FlyerEditor';
 import { getShare, setShareVisibility, shareUrl, upsertShare } from '@/lib/shareStorage';
 import type { CSSProperties } from 'react';
-import { Copy, Download, Link2, Share2, X } from 'lucide-react';
+import { Box, Clapperboard, Copy, Download, Film, ImagePlay, ImagePlus, Link2, Share2, Smartphone, X } from 'lucide-react';
 import { SOCIAL_PLATFORMS } from '@/components/SocialPlatformIcons';
 
 type CampaignData = {
@@ -66,13 +66,12 @@ const CAMPAIGN_FORMATS: CampaignFormat[] = [
 ];
 
 const PREMIUM_FORMATS = [
-  'Animated GIF',
-  'Short video/Reel',
-  '3D animated promo',
-  'Motion poster',
-  'Story animation',
-  'Logo reveal',
-  'Event countdown animation',
+  { name: 'Animated GIF', detail: 'Looping product or event teaser', Icon: ImagePlus, accent: 'rgba(34,211,238,0.18)', iconColor: '#67e8f9' },
+  { name: 'Motion poster', detail: 'Subtle type and image movement', Icon: Film, accent: 'rgba(139,92,246,0.18)', iconColor: '#c4b5fd' },
+  { name: 'Short reel', detail: 'Vertical video-ready campaign cut', Icon: Clapperboard, accent: 'rgba(236,72,153,0.16)', iconColor: '#f9a8d4' },
+  { name: 'Story animation', detail: 'Animated story sequence', Icon: Smartphone, accent: 'rgba(251,191,36,0.16)', iconColor: '#fde68a' },
+  { name: '3D promo', detail: 'Depth-led promo treatment', Icon: Box, accent: 'rgba(16,185,129,0.16)', iconColor: '#6ee7b7' },
+  { name: 'Logo reveal', detail: 'Branded intro or outro moment', Icon: ImagePlay, accent: 'rgba(245,158,11,0.16)', iconColor: '#fcd34d' },
 ];
 
 
@@ -446,18 +445,18 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
           <button
             type="button"
             onClick={() => setEnabled((current) => !current)}
-            className="min-h-11 rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-violet-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_18px_45px_rgba(251,146,60,0.2)] transition hover:scale-[1.01]"
+            className="premium-flat-primary min-h-11 rounded-full px-5 py-2.5 text-sm font-semibold"
           >
-            {enabled ? 'Hide Campaign Set' : 'Generate Campaign Set'}
+            {enabled ? 'Hide campaign set' : 'Generate campaign set'}
           </button>
           {enabled && (
             <button
               type="button"
               onClick={downloadPackage}
               disabled={Boolean(exporting)}
-              className="min-h-11 rounded-full border border-white/15 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
+              className="premium-flat-secondary min-h-11 rounded-full px-5 py-2.5 text-sm font-semibold"
             >
-              {exporting === 'package' ? 'Packaging...' : 'Download Package'}
+              {exporting === 'package' ? 'Packaging...' : 'Download package'}
             </button>
           )}
         </div>
@@ -520,19 +519,26 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
             </article>
           ))}
 
-          <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+          <section className="premium-formats-section rounded-2xl border border-white/10 bg-white/[0.04] p-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h4 className="text-sm font-semibold text-white">Premium formats</h4>
-                <p className="mt-1 text-xs leading-5 text-slate-400">Prepared for future upgrades. These formats are not available yet.</p>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-semibold text-white">Upcoming premium formats</h4>
+                  <span className="rounded-full border border-amber-300/25 bg-amber-300/10 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-[0.18em] text-amber-100">Coming soon</span>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-400">Motion, 3D, and animated exports — arriving in the next upgrade.</p>
               </div>
-              <span className="w-max rounded-full border border-amber-300/25 bg-amber-300/10 px-3 py-1 text-xs font-semibold text-amber-100">Coming soon</span>
             </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {PREMIUM_FORMATS.map((format) => (
-                <div key={format} className="rounded-xl border border-white/10 bg-slate-950/35 px-3 py-2">
-                  <p className="text-sm font-semibold text-slate-100">{format}</p>
-                  <p className="mt-0.5 text-xs text-slate-500">Premium format</p>
+                <div
+                  key={format.name}
+                  className="premium-format-card rounded-xl border border-white/10 px-3 py-3"
+                  style={{ background: `linear-gradient(145deg, ${format.accent}, rgba(2,6,23,0.45))` }}
+                >
+                  <format.Icon className="h-5 w-5" style={{ color: format.iconColor }} />
+                  <p className="mt-2 text-sm font-semibold text-slate-100">{format.name}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-slate-400">{format.detail}</p>
                 </div>
               ))}
             </div>

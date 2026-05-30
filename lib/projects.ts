@@ -18,6 +18,12 @@ export interface GeneratorContext {
   location?: string;
   targetAudience?: string;
   designType?: string;
+  /** Prefilled brief description (e.g. from a template) */
+  briefDescription?: string;
+  /** Prefilled headline suggestion */
+  headline?: string;
+  /** Prefilled CTA */
+  cta?: string;
 }
 
 const STORAGE_PREFIX = 'ads_projects';

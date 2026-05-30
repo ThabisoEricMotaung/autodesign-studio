@@ -8,15 +8,19 @@ import {
 } from 'lucide-react';
 import {
   REVIEW_ROLES,
+  DESIGN_STATUS_LABELS,
+  DESIGN_STATUS_COLORS,
   createActivity,
   getApprovalLabel,
   getReviewLink,
   loadCollaborationState,
   saveCollaborationState,
+  setDesignStatus,
   type ApprovalStatus,
   type CollaborationRole,
   type CollaborationState,
   type CommentTarget,
+  type DesignStatus,
   type DesignVersion,
   type ReviewSecurity,
 } from '@/lib/collaboration';
@@ -253,9 +257,24 @@ export default function CollaborationWorkspace({
           <h3>Collaboration and client review</h3>
           <p>Invite reviewers, collect comments, track approvals, and protect review links without leaving the editor.</p>
         </div>
-        <div className={`collab-status collab-status-${latestApproval?.status ?? 'needs-review'}`}>
-          <span>{latestApproval ? getApprovalLabel(latestApproval.status) : 'Needs review'}</span>
-          <small>{latestApproval ? formatTime(latestApproval.createdAt) : 'No approvals yet'}</small>
+        <div className="flex flex-col items-end gap-2 shrink-0">
+          {/* Design status badge + selector */}
+          <div className={`collab-status ${DESIGN_STATUS_COLORS[state.designStatus]}`}>
+            <span>{DESIGN_STATUS_LABELS[state.designStatus]}</span>
+            <small>{latestApproval ? getApprovalLabel(latestApproval.status) : 'No approvals yet'}</small>
+          </div>
+          <div className="flex flex-wrap gap-1.5 justify-end">
+            {(['draft', 'in-review', 'approved', 'archived'] as DesignStatus[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setState(setDesignStatus(state, s, userEmail))}
+                className={`collab-status-btn ${state.designStatus === s ? 'is-active' : ''}`}
+              >
+                {DESIGN_STATUS_LABELS[s]}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

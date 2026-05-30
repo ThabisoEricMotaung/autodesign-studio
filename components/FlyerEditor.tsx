@@ -381,7 +381,7 @@ const LEGACY_HELPER_VALUES = new Set([
   'Your Company',
   'Amazing Headline Here',
   'Add your detailed description here. This is where you can explain your offer, event, or product in more detail.',
-  'Call to Action',
+  'Call to action',
   'Add a headline',
   'Add details, offers, dates, or context here.',
   'Add CTA',
@@ -2866,7 +2866,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                             {layerStatus}
                           </p>
                           {layer === 'logo' && activeBrandKit.logoUrl && (
-                            <p className="mt-0.5 text-xs leading-5 text-cyan-200/80">Connected to the logo shown in Live Preview.</p>
+                            <p className="mt-0.5 text-xs leading-5 text-cyan-200/80">Connected to the logo shown in live preview.</p>
                           )}
                         </div>
                       </div>
@@ -2897,7 +2897,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                           className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-semibold text-white transition hover:bg-white/15"
                           aria-label={`${layers[layer].aboveText ? 'Send behind text' : 'Bring above text'} ${label}`}
                         >
-                          {layers[layer].aboveText ? 'Behind Text' : 'Above Text'}
+                          {layers[layer].aboveText ? 'Behind text' : 'Above text'}
                         </button>
                       )}
                       {!layerDisabled && (
@@ -2907,28 +2907,28 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                             onClick={() => reorderLayer(layer, 'forward')}
                             className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-semibold text-white transition hover:bg-white/15"
                           >
-                            Bring Forward
+                            Bring forward
                           </button>
                           <button
                             type="button"
                             onClick={() => reorderLayer(layer, 'backward')}
                             className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-semibold text-white transition hover:bg-white/15"
                           >
-                            Send Backward
+                            Send backward
                           </button>
                           <button
                             type="button"
                             onClick={() => reorderLayer(layer, 'front')}
                             className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-semibold text-white transition hover:bg-white/15"
                           >
-                            Bring to Front
+                            Bring to front
                           </button>
                           <button
                             type="button"
                             onClick={() => reorderLayer(layer, 'back')}
                             className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-semibold text-white transition hover:bg-white/15"
                           >
-                            Send to Back
+                            Send to back
                           </button>
                         </>
                       )}
@@ -3060,55 +3060,58 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">Font Style</label>
+                <label className="mb-1.5 block text-xs font-medium text-slate-200">Font style</label>
                 <DarkDropdown
                   value={activeBrandKit.fontStyle}
                   onFocus={rememberEditStart}
                   onBlur={() => commitEdit()}
                   onChange={updateFontStyle}
                   options={FONT_STYLE_OPTIONS}
-                  ariaLabel="Font Style"
+                  ariaLabel="Font style"
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-200">Primary</label>
+              <div className="brand-color-control-grid sm:col-span-2">
+                <label className="brand-color-control">
+                  <span>Main colour</span>
+                  <small>Sets the header and main brand weight.</small>
                   <input
                     type="color"
                     value={activeBrandKit.primaryColor}
                     onFocus={rememberEditStart}
                     onBlur={() => commitEdit()}
                     onChange={(e) => updateBrandKit('primaryColor', e.target.value)}
-                    className="h-10 w-full cursor-pointer rounded-xl border border-white/15 bg-white/10 outline-none"
                   />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-200">Secondary</label>
+                  <strong>{activeBrandKit.primaryColor}</strong>
+                </label>
+                <label className="brand-color-control">
+                  <span>Supporting colour</span>
+                  <small>Balances panels, accents, and secondary elements.</small>
                   <input
                     type="color"
                     value={activeBrandKit.secondaryColor}
                     onFocus={rememberEditStart}
                     onBlur={() => commitEdit()}
                     onChange={(e) => updateBrandKit('secondaryColor', e.target.value)}
-                    className="h-10 w-full cursor-pointer rounded-xl border border-white/15 bg-white/10 outline-none"
                   />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-200">Accent</label>
+                  <strong>{activeBrandKit.secondaryColor}</strong>
+                </label>
+                <label className="brand-color-control">
+                  <span>Highlight colour</span>
+                  <small>Used for CTA buttons and key emphasis.</small>
                   <input
                     type="color"
                     value={activeBrandKit.accentColor}
                     onFocus={rememberEditStart}
                     onBlur={() => commitEdit()}
                     onChange={(e) => updateBrandKit('accentColor', e.target.value)}
-                    className="h-10 w-full cursor-pointer rounded-xl border border-white/15 bg-white/10 outline-none"
                   />
-                </div>
+                  <strong>{activeBrandKit.accentColor}</strong>
+                </label>
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">Logo Upload</label>
+                <label className="mb-1.5 block text-xs font-medium text-slate-200">Logo upload</label>
                 <div className="flex items-center gap-3">
                   <input
                     type="file"
@@ -3125,7 +3128,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">Additional Picture Layer</label>
+                <label className="mb-1.5 block text-xs font-medium text-slate-200">Additional picture layer</label>
                 <div className="flex items-center gap-3">
                   <input
                     ref={supportImageUploadRef}
@@ -3227,7 +3230,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           )}
 
           <div className="rounded-2xl border border-cyan-300/15 bg-slate-950/50 p-4 shadow-[0_18px_45px_rgba(15,23,42,0.18)] backdrop-blur-3xl">
-            <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-orange-200/10 text-xs text-orange-100">E</span> Edit Flyer Content</h3>
+            <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-orange-200/10 text-xs text-orange-100">E</span> Edit flyer content</h3>
 
             <div className="grid gap-3 lg:grid-cols-2">
               <div>
@@ -3244,31 +3247,31 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 shrink-0 items-center gap-2">
                     <label className="block text-xs font-medium text-slate-200">Headline</label>
-              <button
-                type="button"
-                onClick={() => regenerateSection('headline')}
-                disabled={Boolean(regeneratingTarget) || loading}
-                title="Rewrite headline"
-                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[0.72rem] font-semibold text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-300/16 disabled:cursor-not-allowed"
-              >
-                {regeneratingTarget === 'headline' ? (
-                  <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
-                ) : (
-                  <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
-                )}
-                Rewrite
-              </button>
+                    <button
+                      type="button"
+                      onClick={() => regenerateSection('headline')}
+                      disabled={Boolean(regeneratingTarget) || loading}
+                      title="Rewrite headline"
+                      className="inline-flex min-h-8 items-center gap-1 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[0.72rem] font-semibold text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-300/16 disabled:cursor-not-allowed"
+                    >
+                      {regeneratingTarget === 'headline' ? (
+                        <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
+                      ) : (
+                        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                      )}
+                      Rewrite
+                    </button>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="ml-auto flex min-w-0 items-center gap-2">
                     {getFieldWarning('headline') && (
-                      <span className={`text-xs font-semibold ${getFieldWarning('headline')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
+                      <span className={`min-w-0 text-xs font-semibold ${getFieldWarning('headline')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
                         Check: {getFieldWarning('headline')?.message}
                       </span>
                     )}
-                    <span className="text-xs text-slate-400">{getFieldStats('headline').chars}/{CONTENT_LIMITS.headline.maxChars}</span>
+                    <span className="shrink-0 text-xs text-slate-400">{getFieldStats('headline').chars}/{CONTENT_LIMITS.headline.maxChars}</span>
                   </div>
                 </div>
                 <input
@@ -3289,31 +3292,31 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               </div>
 
               <div className="lg:col-span-2">
-                <div className="mb-1.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 shrink-0 items-center gap-2">
                     <label className="block text-xs font-medium text-slate-200">Details</label>
-              <button
-                type="button"
-                onClick={() => regenerateSection('details')}
-                disabled={Boolean(regeneratingTarget) || loading}
-                title="Improve details"
-                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[0.72rem] font-semibold text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-300/16 disabled:cursor-not-allowed"
-              >
-                {regeneratingTarget === 'details' ? (
-                  <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
-                ) : (
-                  <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
-                )}
-                Improve
-              </button>
+                    <button
+                      type="button"
+                      onClick={() => regenerateSection('details')}
+                      disabled={Boolean(regeneratingTarget) || loading}
+                      title="Improve details"
+                      className="inline-flex min-h-8 items-center gap-1 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[0.72rem] font-semibold text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-300/16 disabled:cursor-not-allowed"
+                    >
+                      {regeneratingTarget === 'details' ? (
+                        <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" className="opacity-75"/></svg>
+                      ) : (
+                        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                      )}
+                      Improve
+                    </button>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="ml-auto flex min-w-0 items-center gap-2">
                     {getFieldWarning('details') && (
-                      <span className={`text-xs font-semibold ${getFieldWarning('details')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
+                      <span className={`min-w-0 text-xs font-semibold ${getFieldWarning('details')?.level === 'critical' ? 'text-red-400' : 'text-amber-400'}`}>
                         Check: {getFieldWarning('details')?.message}
                       </span>
                     )}
-                    <span className="text-xs text-slate-400">{getFieldStats('details').chars}/{CONTENT_LIMITS.details.maxChars}</span>
+                    <span className="shrink-0 text-xs text-slate-400">{getFieldStats('details').chars}/{CONTENT_LIMITS.details.maxChars}</span>
                   </div>
                 </div>
                 <textarea
@@ -3335,7 +3338,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <label className="block text-xs font-medium text-slate-200">Call to Action</label>
+                    <label className="block text-xs font-medium text-slate-200">Call to action</label>
               <button
                 type="button"
                 onClick={() => regenerateSection('cta')}
@@ -3378,7 +3381,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               </div>
 
               <div className="lg:col-span-2">
-                <label className="mb-2 block text-xs font-medium text-slate-200">Creative Refresh</label>
+                <label className="mb-2 block text-xs font-medium text-slate-200">Creative refresh</label>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -3415,12 +3418,12 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 <div className="rounded-2xl border border-white/10 bg-white/5 p-3 lg:col-span-2">
                   <div className="mb-3 grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
                     <div>
-                      <label className="mb-1.5 block text-xs font-medium text-slate-200">Imported Image Fit</label>
+                      <label className="mb-1.5 block text-xs font-medium text-slate-200">Imported image fit</label>
                       <DarkDropdown
                         value={data.importImageFit || 'cover'}
                         onChange={updateImportImageFit}
                         options={IMAGE_FIT_OPTIONS}
-                        ariaLabel="Imported Image Fit"
+                        ariaLabel="Imported image fit"
                       />
                     </div>
                     <button
@@ -3438,7 +3441,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                       Snap to Canvas
                     </button>
                   </div>
-                  <label className="mb-2 block text-xs font-medium text-slate-200">Enhancement Tools</label>
+                  <label className="mb-2 block text-xs font-medium text-slate-200">Enhancement tools</label>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                     {ENHANCEMENT_CONTROLS.map(({ action, label }) => {
                       const isEnhancing = enhancingAction === action;
@@ -3534,7 +3537,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               <div className="rounded-2xl border border-cyan-300/15 bg-slate-950/45 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] lg:col-span-2">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <h4 className="text-sm font-semibold text-white">Live Preview Controls</h4>
+                    <h4 className="text-sm font-semibold text-white">Live preview controls</h4>
                     <p className="text-xs text-slate-400">Fine-tune layout, type and image balance before exporting.</p>
                   </div>
                   <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2 py-1 text-xs font-semibold text-cyan-100">Updates preview</span>
@@ -3692,11 +3695,11 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
 
           {/* Export Panel */}
           <div ref={exportPanelRef} className="relative rounded-2xl border border-cyan-300/15 bg-slate-950/55 p-4 shadow-[0_18px_45px_rgba(15,23,42,0.18)] backdrop-blur-3xl" data-tour="export-tools">
-            <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">X</span> Export Options</h3>
+            <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">X</span> Export options</h3>
 
             {/* Format Selector */}
             <div className="relative z-20 mb-4">
-              <label className="mb-2 block text-xs font-medium text-slate-200">Export Format</label>
+              <label className="mb-2 block text-xs font-medium text-slate-200">Export format</label>
               <DarkDropdown
                 value={exportFormat}
                 onChange={(value) => {
@@ -3704,7 +3707,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                   commitHistory(createSnapshot(), createSnapshot({ exportFormat: nextExportFormat }));
                 }}
                 options={EXPORT_FORMAT_OPTIONS}
-                ariaLabel="Export Format"
+                ariaLabel="Export format"
                 onOpenChange={setExportFormatMenuOpen}
               />
             </div>
@@ -3718,14 +3721,14 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               <button
                 onClick={exportPNG}
                 disabled={exportFormatMenuOpen}
-                className="min-h-11 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
+                className="premium-flat-primary min-h-11 rounded-full px-4 py-2.5 text-sm font-semibold"
               >
                 Download PNG
               </button>
               <button
                 onClick={exportPDF}
                 disabled={exportFormatMenuOpen}
-                className="min-h-11 rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_35px_rgba(56,189,248,0.18)] transition hover:scale-[1.01]"
+                className="premium-flat-primary min-h-11 rounded-full px-4 py-2.5 text-sm font-semibold"
               >
                 Download PDF
               </button>
@@ -3734,7 +3737,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
               type="button"
               onClick={() => setShareModalOpen(true)}
               disabled={exportFormatMenuOpen}
-              className={`mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-cyan-200/20 bg-cyan-200/10 px-4 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-200/15 ${
+              className={`premium-flat-secondary mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold ${
                 exportFormatMenuOpen ? 'pointer-events-none translate-y-1 opacity-0' : 'opacity-100'
               }`}
             >
@@ -3750,7 +3753,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         <div className="min-w-0 max-w-full xl:sticky xl:top-4" data-tour="manual-editing">
           <div className="rounded-2xl border border-white/10 bg-[linear-gradient(145deg,rgba(15,23,42,0.72),rgba(17,24,39,0.54))] p-4 shadow-[0_18px_45px_rgba(15,23,42,0.22)] backdrop-blur-3xl">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-cyan-300/10 text-xs text-cyan-100">P</span> Live Preview</h3>
+              <h3 className="flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-cyan-300/10 text-xs text-cyan-100">P</span> Live preview</h3>
               <button
                 type="button"
                 onClick={() => { setCanvasMode((m) => !m); if (canvasMode) setCanvasSelectedEl(null); }}
@@ -3769,7 +3772,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 ) : (
                   <>
                     <svg viewBox="0 0 14 14" fill="none" className="h-3 w-3"><path d="M9.5 2.5l2 2L4 12H2v-2L9.5 2.5zM8 4l2 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                    Canvas Edit
+                    Canvas edit
                   </>
                 )}
               </button>

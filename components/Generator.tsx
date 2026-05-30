@@ -34,7 +34,7 @@ type ImagePipelineResult = {
 
 export type FlyerTemplate = 'default' | 'luxury' | 'nightclub' | 'restaurant' | 'corporate' | 'street';
 type CreativeGuidanceMode = 'beginner' | 'advanced' | 'creative-director';
-type GenerationAction = 'full' | 'campaign' | 'copy' | 'image' | 'headline' | 'cta';
+export type GenerationAction = 'full' | 'campaign' | 'copy' | 'image' | 'headline' | 'cta';
 type CreativeSuggestion = {
   mood: string;
   visualStyle: string;
@@ -406,6 +406,46 @@ const PROMPT_EXAMPLES = [
     cta: 'Book A Table',
     colorTheme: 'Coffee Beige',
   },
+  {
+    eventType: 'Tech Meetup',
+    mood: 'Futuristic',
+    location: 'startup hub',
+    audience: 'Young professionals',
+    visualStyle: 'Apple Style',
+    headline: 'AI Founders Night',
+    cta: 'Register Now',
+    colorTheme: 'Tech Blue',
+  },
+  {
+    eventType: 'Fashion Event',
+    mood: 'High Fashion',
+    location: 'gallery venue',
+    audience: 'Creative community',
+    visualStyle: 'Editorial',
+    headline: 'The After Dark Collection',
+    cta: 'RSVP Now',
+    colorTheme: 'Black + Gold',
+  },
+  {
+    eventType: 'Fitness Campaign',
+    mood: 'Energetic',
+    location: 'premium fitness studio',
+    audience: 'Young professionals',
+    visualStyle: 'Hyperrealistic',
+    headline: 'Stronger This Month',
+    cta: 'Start Today',
+    colorTheme: 'Tech Blue',
+  },
+  {
+    eventType: 'Real Estate Showcase',
+    mood: 'Luxury',
+    location: 'new development showroom',
+    audience: 'VIP guests',
+    visualStyle: 'Architectural',
+    headline: 'Private Property Preview',
+    cta: 'Book A Viewing',
+    colorTheme: 'Emerald + Ivory',
+  },
 ] as const;
 
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -455,10 +495,11 @@ const CREATIVE_TIPS = [
 ];
 
 const LOADING_STAGES = [
-  'Preparing creative brief',
+  'Preparing brief',
   'Generating copy',
-  'Creating image',
+  'Creating visuals',
   'Building preview',
+  'Finalizing export',
 ];
 const COOLDOWN_DURATION_S = 20;
 
@@ -475,7 +516,7 @@ const ENHANCEMENT_ACTIONS: Array<{
 }> = [
   {
     key: 'luxury',
-    label: 'Make More Luxury',
+    label: 'Make more luxury',
     mood: 'Luxury',
     visualStyle: 'Luxury Branding',
     colorTheme: 'Black + Gold',
@@ -484,7 +525,7 @@ const ENHANCEMENT_ACTIONS: Array<{
   },
   {
     key: 'modern',
-    label: 'Make More Modern',
+    label: 'Make more modern',
     mood: 'Futuristic',
     visualStyle: 'Apple Style',
     colorTheme: 'Tech Blue',
@@ -493,7 +534,7 @@ const ENHANCEMENT_ACTIONS: Array<{
   },
   {
     key: 'cinematic',
-    label: 'Make More Cinematic',
+    label: 'Make more cinematic',
     mood: 'Cinematic Noir',
     visualStyle: 'Cinematic',
     colorTheme: 'Deep Burgundy',
@@ -502,7 +543,7 @@ const ENHANCEMENT_ACTIONS: Array<{
   },
   {
     key: 'premium',
-    label: 'Make More Premium',
+    label: 'Make more premium',
     mood: 'Sophisticated',
     visualStyle: 'Luxury Branding',
     colorTheme: 'Navy + Gold',
@@ -881,7 +922,7 @@ function FlyerTemplateDropdown({
   );
 }
 
-export default function Generator({ onGenerationComplete, onImportComplete, onGenerationStart, onGenerationEnd, selectedTemplate, onTemplateChange, brandKit, restoredContext, onContextChange }: {
+export default function Generator({ onGenerationComplete, onImportComplete, onGenerationStart, onGenerationEnd, selectedTemplate, onTemplateChange, brandKit, restoredContext, onContextChange, onCreditCheck, onCreditConsume, onUpgradeRequest, onBrandLearn }: {
   onGenerationComplete?: (result: GenerationResult) => void;
   onImportComplete?: (result: GenerationResult) => void;
   onGenerationStart?: () => void;
@@ -891,6 +932,20 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   brandKit?: BrandKit;
   restoredContext?: GeneratorContext;
   onContextChange?: (ctx: GeneratorContext) => void;
+  /** Return { allowed, reason } before running generation. */
+  onCreditCheck?: (action: GenerationAction) => { allowed: boolean; reason?: string };
+  /** Called immediately after a successful generation to consume credits. */
+  onCreditConsume?: (action: GenerationAction) => void;
+  /** Called when user should be shown the upgrade modal. */
+  onUpgradeRequest?: () => void;
+  /**
+   * Called after a successful generation with learning data for Brand Manager.
+   * The parent records the event so Generator stays unaware of brand memory internals.
+   */
+  onBrandLearn?: (data: {
+    eventType: string; mood: string; visualStyle: string; colorTheme: string;
+    fontStyle: string; headline: string; cta: string; targetAudience: string; designType: string;
+  }) => void;
 }) {
   const [prompt, setPrompt] = useState(restoredContext?.prompt ?? '');
   const [type, setType] = useState(restoredContext?.designType ?? 'flyer');
@@ -901,7 +956,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   const [error, setError] = useState('');
   const [toastMessage, setToastMessage] = useState('');
   const [promptHelpOpen, setPromptHelpOpen] = useState(false);
-  const [brandEventDescription, setBrandEventDescription] = useState('');
+  const [brandEventDescription, setBrandEventDescription] = useState(restoredContext?.briefDescription ?? '');
   const [autofillLoading, setAutofillLoading] = useState(false);
   const [lastAutofillSuggestion, setLastAutofillSuggestion] = useState<AutofillSuggestion | null>(null);
   const [creativeGuidanceMode, setCreativeGuidanceMode] = useState<CreativeGuidanceMode>('beginner');
@@ -910,12 +965,13 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   const [location, setLocation] = useState(restoredContext?.location ?? '');
   const [targetAudience, setTargetAudience] = useState(restoredContext?.targetAudience ?? AUDIENCE_OPTIONS[0].value);
   const [visualStyle, setVisualStyle] = useState(restoredContext?.visualStyle ?? SMART_EVENT_SUGGESTIONS[EVENT_TYPE_OPTIONS[0].value]?.visualStyle ?? '');
-  const [headline, setHeadline] = useState('');
-  const [cta, setCta] = useState('');
+  const [headline, setHeadline] = useState(restoredContext?.headline ?? '');
+  const [cta, setCta] = useState(restoredContext?.cta ?? '');
   const [colorTheme, setColorTheme] = useState(restoredContext?.colorTheme ?? SMART_EVENT_SUGGESTIONS[EVENT_TYPE_OPTIONS[0].value]?.colorTheme ?? '');
   const [loadingStageIndex, setLoadingStageIndex] = useState(0);
   const [creativeTipIndex, setCreativeTipIndex] = useState(0);
   const [showAdvancedSuggestions, setShowAdvancedSuggestions] = useState(false);
+  const [exampleIndex, setExampleIndex] = useState(0);
   const [creativeFieldTouched, setCreativeFieldTouched] = useState<CreativeFieldTouched>({
     eventType: false,
     mood: false,
@@ -1180,7 +1236,11 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
     ].join(' '));
   };
 
-  const generateExamplePrompt = () => applyPromptExample(PROMPT_EXAMPLES[0]);
+  const generateExamplePrompt = () => {
+    const nextExample = PROMPT_EXAMPLES[exampleIndex % PROMPT_EXAMPLES.length];
+    applyPromptExample(nextExample);
+    setExampleIndex((current) => (current + 1) % PROMPT_EXAMPLES.length);
+  };
 
   const surpriseMe = () => {
     const example = PROMPT_EXAMPLES[Math.floor(Math.random() * PROMPT_EXAMPLES.length)];
@@ -1194,6 +1254,18 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   const handleGenerate = async (action: GenerationAction = 'full') => {
     if (!activePrompt.trim()) return;
     if (loading || cooldownSeconds > 0) return;
+
+    // ── Credit gate ───────────────────────────────────────────────
+    if (onCreditCheck) {
+      const check = onCreditCheck(action);
+      if (!check.allowed) {
+        setError(check.reason ?? 'Not enough credits to generate. Please upgrade your plan.');
+        setShowRetryTips(false);
+        onUpgradeRequest?.();
+        return;
+      }
+    }
+
     if (!prompt.trim()) setPrompt(activePrompt);
     setShowRetryTips(false);
 
@@ -1360,6 +1432,21 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
       if (activeGenerationIdRef.current === generationId) {
         setResult(resultWithPrompt);
         onGenerationComplete?.(resultWithPrompt);
+        onCreditConsume?.(action);
+        // Teach Brand Manager
+        onBrandLearn?.({
+          eventType:      eventType,
+          mood:           activeMood,
+          visualStyle:    activeVisualStyle,
+          colorTheme:     activeColorTheme,
+          fontStyle:      brandKit?.fontStyle ?? 'modern',
+          headline:       headline,
+          cta:            cta,
+          targetAudience: targetAudience,
+          designType:     type,
+        });
+        setBrandEventDescription('');
+        setLastAutofillSuggestion(null);
       }
     } catch (err) {
       const message = getErrorMessage(err);
@@ -1394,7 +1481,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
   };
 
   const getGenerationButtonLabel = (action: GenerationAction, idleLabel: string) => {
-    if (cooldownSeconds > 0) return `Try again in ${cooldownSeconds}s`;
+    if (cooldownSeconds > 0) return `Ready again in ${cooldownSeconds}s`;
     return loading && activeGenerationAction === action ? loadingStage : idleLabel;
   };
 
@@ -1482,17 +1569,17 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               value={mode}
               options={MODE_OPTIONS}
               onChange={setMode}
-              ariaLabel="Creation Mode"
+              ariaLabel="Creation mode"
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-200">Creative Guidance</label>
+            <label className="mb-1.5 block text-xs font-medium text-slate-200">Creative guidance</label>
             <DarkDropdown
               value={creativeGuidanceMode}
               options={CREATIVE_GUIDANCE_OPTIONS}
               onChange={(value) => setCreativeGuidanceMode(value as CreativeGuidanceMode)}
-              ariaLabel="Creative Guidance Mode"
+              ariaLabel="Creative guidance mode"
               searchable={false}
             />
           </div>
@@ -1500,12 +1587,12 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           {mode === 'generate' && (
             <>
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-200">Design Type</label>
+            <label className="mb-1.5 block text-xs font-medium text-slate-200">Design type</label>
             <DarkDropdown
               value={type}
               options={DESIGN_TYPE_OPTIONS}
               onChange={setType}
-              ariaLabel="Design Type"
+              ariaLabel="Design type"
             />
           </div>
 
@@ -1531,7 +1618,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               <div className="flex items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-violet-300/10 text-xs font-bold text-violet-100">02</span>
                 <div>
-                  <h3 className="text-sm font-semibold text-white">Guided Brief</h3>
+                  <h3 className="text-sm font-semibold text-white">Guided brief</h3>
                   <p className="text-xs text-slate-400">
                     {creativeGuidanceMode === 'beginner' && 'Choose an event and let smart suggestions shape the direction.'}
                     {creativeGuidanceMode === 'advanced' && 'Tune the creative system with flexible controls.'}
@@ -1541,7 +1628,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               </div>
               <div className="flex flex-wrap justify-end gap-2">
                 <button type="button" onClick={generateExamplePrompt} className="rounded-full border border-amber-200/20 bg-amber-200/10 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-200/15">Example</button>
-                <button type="button" onClick={surpriseMe} className="rounded-full border border-violet-200/20 bg-violet-200/10 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-200/15">Surprise Me</button>
+                <button type="button" onClick={surpriseMe} className="rounded-full border border-violet-200/20 bg-violet-200/10 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-200/15">Surprise me</button>
                 <button
                   type="button"
                   onClick={() => runAutofill('manual')}
@@ -1549,15 +1636,15 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                   className="inline-flex items-center gap-2 rounded-full border border-cyan-200/25 bg-cyan-200/12 px-3 py-1.5 text-xs font-semibold text-cyan-100 shadow-[0_10px_30px_rgba(34,211,238,0.12)] transition hover:scale-[1.02] hover:bg-cyan-200/18 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {autofillLoading && <span className="h-3 w-3 animate-spin rounded-full border border-cyan-100/30 border-t-cyan-100" />}
-                  Auto Fill
+                  Auto fill
                 </button>
-                <button type="button" onClick={autoEnhancePrompt} className="rounded-full border border-cyan-200/20 bg-cyan-200/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-200/15">Auto Enhance</button>
+                <button type="button" onClick={autoEnhancePrompt} className="rounded-full border border-cyan-200/20 bg-cyan-200/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-200/15">Auto enhance</button>
               </div>
             </div>
             <div className="mb-3 rounded-2xl border border-white/10 bg-white/8 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition">
               <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <label className="text-sm font-semibold text-white" htmlFor="brand-event-description">Describe Your Brand / Event</label>
+                  <label className="text-sm font-semibold text-white" htmlFor="brand-event-description">Describe your brief</label>
                   <p className="mt-0.5 text-xs text-slate-300">Describe your event naturally. The helper will guide the creative direction.</p>
                 </div>
                 <span className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-cyan-100/80">
@@ -1737,28 +1824,28 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
             </div>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">Event Type</label>
-                <DarkDropdown value={eventType} options={EVENT_TYPE_OPTIONS} onChange={handleEventTypeChange} ariaLabel="Event Type" />
+                <label className="mb-1.5 block text-xs font-medium text-slate-200">Event type</label>
+                <DarkDropdown value={eventType} options={EVENT_TYPE_OPTIONS} onChange={handleEventTypeChange} ariaLabel="Event type" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Mood</label>
                 <DarkDropdown value={mood} options={MOOD_OPTIONS} onChange={handleMoodChange} ariaLabel="Mood" placeholder="Suggest a mood" />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">Visual Style</label>
-                <DarkDropdown value={visualStyle} options={VISUAL_STYLE_OPTIONS} onChange={handleVisualStyleChange} ariaLabel="Visual Style" placeholder="Suggest a style" />
+                <label className="mb-1.5 block text-xs font-medium text-slate-200">Visual style</label>
+                <DarkDropdown value={visualStyle} options={VISUAL_STYLE_OPTIONS} onChange={handleVisualStyleChange} ariaLabel="Visual style" placeholder="Suggest a style" />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">Color Theme</label>
-                <DarkDropdown value={colorTheme} options={COLOR_THEME_OPTIONS} onChange={handleColorThemeChange} ariaLabel="Color Theme" placeholder="Suggest colors" />
+                <label className="mb-1.5 block text-xs font-medium text-slate-200">Color theme</label>
+                <DarkDropdown value={colorTheme} options={COLOR_THEME_OPTIONS} onChange={handleColorThemeChange} ariaLabel="Color theme" placeholder="Suggest colors" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Location</label>
                 <SmartLocationInput value={location} onChange={setLocation} placeholder="Venue, city, rooftop or place" />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-200">Target Audience</label>
-                <DarkDropdown value={targetAudience} options={AUDIENCE_OPTIONS} onChange={handleTargetAudienceChange} ariaLabel="Target Audience" />
+                <label className="mb-1.5 block text-xs font-medium text-slate-200">Target audience</label>
+                <DarkDropdown value={targetAudience} options={AUDIENCE_OPTIONS} onChange={handleTargetAudienceChange} ariaLabel="Target audience" />
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-200">Headline</label>
@@ -1773,7 +1860,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           <div className="mt-4">
             <div className="mb-2 flex items-center justify-between gap-3">
               <div className="relative flex items-center gap-2">
-                <label className="block text-sm font-medium text-slate-200">Final Prompt</label>
+                <label className="block text-sm font-medium text-slate-200">Final prompt</label>
                 <button
                   type="button"
                   aria-label="Prompt writing help"
@@ -1795,7 +1882,7 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                   </div>
                 )}
               </div>
-              <span className={`text-xs ${promptIsLong ? 'text-amber-200' : 'text-slate-400'}`}>
+              <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${promptIsLong ? 'border-amber-300/25 bg-amber-300/10 text-amber-200' : 'border-white/10 bg-white/5 text-slate-300'}`}>
                 {promptCharacterCount} / Recommended: {RECOMMENDED_PROMPT_LENGTH}
               </span>
             </div>
@@ -1807,9 +1894,9 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
               rows={4}
               className="min-h-28 w-full resize-none overflow-hidden rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition-[height,border-color,box-shadow,background-color] duration-200 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20"
             />
-            <div className="mt-2 flex flex-col gap-2 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-              <p>
-                {promptWordCount} words. Best results come from clear creative direction, not every possible detail.
+            <div className="mt-2 flex flex-col gap-2 text-xs text-slate-300 sm:flex-row sm:items-center sm:justify-between">
+              <p className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2 leading-5">
+                <span className="font-semibold text-white">{promptWordCount} words.</span> Best results come from clear creative direction, not every possible detail.
               </p>
               {promptIsLong && (
                 <p className="font-semibold text-amber-200">
@@ -1817,12 +1904,15 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                 </p>
               )}
             </div>
-            <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] font-semibold text-cyan-100">
+            <div className="mt-3">
+              <p className="mb-2 text-xs text-slate-400">Include these topics for the best results:</p>
+              <div className="flex flex-wrap gap-2 text-[0.7rem] font-semibold">
               {['Mood', 'Composition', 'Typography', 'Audience', 'Colors', 'CTA'].map((item) => (
-                <span key={item} className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1">
+                <span key={item} className="prompt-focus-tag rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-cyan-100 cursor-default select-none" aria-hidden="true">
                   {item}
                 </span>
               ))}
+              </div>
             </div>
             {promptCoachingMessages.length > 0 && (
               <div className="mt-4 rounded-3xl border border-amber-200/20 bg-amber-200/10 p-4 text-sm text-amber-100">
@@ -1840,20 +1930,20 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
             <button
               onClick={() => handleGenerate('full')}
               disabled={loading || cooldownSeconds > 0 || !activePrompt.trim()}
-              className="min-h-11 rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-violet-500 px-6 py-3 text-base font-semibold text-white shadow-[0_22px_60px_rgba(251,146,60,0.22)] transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
+              className="premium-flat-primary min-h-11 rounded-full px-6 py-3 text-base font-semibold"
             >
-              {getGenerationButtonLabel('full', 'Generate Design')}
+              {getGenerationButtonLabel('full', 'Generate design')}
             </button>
             <button
               onClick={() => handleGenerate('campaign')}
               disabled={loading || cooldownSeconds > 0 || !activePrompt.trim()}
-              className="min-h-11 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-6 py-3 text-base font-semibold text-cyan-50 shadow-[0_18px_45px_rgba(34,211,238,0.12)] transition hover:bg-cyan-300/15 hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-50"
+              className="premium-flat-secondary min-h-11 rounded-full px-6 py-3 text-base font-semibold"
             >
-              {getGenerationButtonLabel('campaign', 'Generate Campaign Set')}
+              {getGenerationButtonLabel('campaign', 'Generate campaign set')}
             </button>
           </div>
           {loading && (
-            <div className="mt-4 rounded-3xl border border-white/10 bg-slate-950/75 p-4 text-sm text-slate-200 shadow-[0_18px_45px_rgba(15,23,42,0.25)]">
+            <div className="generation-progress mt-4 rounded-3xl border border-white/10 bg-slate-950/75 p-4 text-sm text-slate-200 shadow-[0_18px_45px_rgba(15,23,42,0.25)]">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="text-sm font-semibold text-white">{loadingStage}</p>
@@ -1861,12 +1951,20 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
                 </div>
                 <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-[0.65rem] uppercase tracking-[0.24em] text-cyan-100">Creative Director</span>
               </div>
+              <div className="mt-4 grid grid-cols-2 gap-2 min-[480px]:grid-cols-3 sm:grid-cols-5">
+                {LOADING_STAGES.map((stage, index) => (
+                  <div key={stage} className={`generation-progress-step ${index <= loadingStageIndex ? 'is-active' : ''}`}>
+                    <span>{index + 1}</span>
+                    <p>{stage}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
           </div>
           ) : (
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4 lg:col-span-2">
-              <label className="block text-sm font-medium text-slate-200 mb-2">Upload Existing Design</label>
+              <label className="block text-sm font-medium text-slate-200 mb-2">Upload existing design</label>
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -1881,9 +1979,24 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
         </div>
 
         {error && (
-          <div className="rounded-3xl border border-red-500/10 bg-red-500/10 p-4 text-red-200">
-            <p>{error}</p>
-            {showRetryTips && (
+          <div className={`rounded-3xl border p-4 ${
+            error.toLowerCase().includes('credit') || error.toLowerCase().includes('upgrade')
+              ? 'border-amber-500/25 bg-amber-950/30 text-amber-200'
+              : 'border-red-500/10 bg-red-500/10 text-red-200'
+          }`}>
+            <div className="flex items-start justify-between gap-3">
+              <p>{error}</p>
+              {(error.toLowerCase().includes('credit') || error.toLowerCase().includes('upgrade')) && onUpgradeRequest && (
+                <button
+                  type="button"
+                  onClick={onUpgradeRequest}
+                  className="shrink-0 rounded-full border border-amber-400/30 bg-amber-400/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/22"
+                >
+                  Upgrade
+                </button>
+              )}
+            </div>
+            {showRetryTips && !error.toLowerCase().includes('credit') && (
               <ul className="mt-3 space-y-1 border-t border-red-400/20 pt-3 text-sm text-red-300/80">
                 <li>• Try a shorter, more specific prompt</li>
                 <li>• Wait 30 seconds before retrying</li>

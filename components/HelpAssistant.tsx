@@ -19,10 +19,10 @@ const QUICK_PROMPTS = [
 const getHelpAnswer = (question: string) => {
   const q = question.toLowerCase();
   if (q.includes('calendar')) {
-    return 'Open Content Calendar, describe the campaign goal, choose your date range, then generate the plan. Select any day or item to review the caption, visual direction, and the button to generate a design from that item.';
+    return 'Open content calendar, describe the campaign goal, choose your date range, then generate the plan. Select any day or item to review the caption, visual direction, and the button to generate a design from that item.';
   }
   if (q.includes('export') || q.includes('download')) {
-    return 'In Live Preview, choose the export format first, then use Download PNG or Download PDF. The campaign set also has per-format download buttons and a package download.';
+    return 'In live preview, choose the export format first, then use Download PNG or Download PDF. The campaign set also has per-format download buttons and a package download.';
   }
   if (q.includes('brand')) {
     return 'Use Brand Kits to keep business name, colors, logo, tone, and style consistent. Pick or edit a kit before generating so new designs start with the right identity.';

@@ -163,12 +163,12 @@ export default function SignIn() {
                     Forgot password?
                   </button>
                 </div>
-                <button type="submit" className={btnCls}>Sign In</button>
+                <button type="submit" className={btnCls}>Sign in</button>
               </form>
               <p className="mt-6 text-center text-sm text-slate-400">
                 Don&apos;t have an account?{" "}
                 <button type="button" onClick={() => goTo("signup")} className="font-medium text-cyan-300 hover:text-cyan-200 transition-colors underline-offset-4 hover:underline">
-                  Create Your Studio
+                  Create your studio
                 </button>
               </p>
             </div>
@@ -178,7 +178,7 @@ export default function SignIn() {
             <div className="auth-view">
               <div className="mb-7 text-center">
                 <p className="text-sm uppercase tracking-[0.3em] text-violet-300/80">New account</p>
-                <h1 className="mt-4 text-3xl font-semibold text-white">Create Your Studio</h1>
+                <h1 className="mt-4 text-3xl font-semibold text-white">Create your studio</h1>
                 <p className="mt-3 text-sm leading-6 text-slate-300">Your premium design workspace, starting now.</p>
               </div>
               {authError && (
@@ -197,11 +197,11 @@ export default function SignIn() {
                 </div>
                 <PasswordInput id="su-password" label="Password" value={signupPw} onChange={(v) => { setSignupPw(v); clearError("password"); clearError("confirm"); }} show={showSignupPw} onToggle={() => setShowSignupPw((v) => !v)} error={errors.password} hint="At least 8 characters" />
                 <PasswordInput id="su-confirm" label="Confirm password" value={signupConfirm} placeholder="Re-enter your password" onChange={(v) => { setSignupConfirm(v); clearError("confirm"); }} show={showConfirm} onToggle={() => setShowConfirm((v) => !v)} error={errors.confirm} />
-                <div className="pt-1"><button type="submit" className={btnCls}>Create Account</button></div>
+                <div className="pt-1"><button type="submit" className={btnCls}>Create account</button></div>
               </form>
               <p className="mt-6 text-center text-sm text-slate-400">
                 Already have an account?{" "}
-                <button type="button" onClick={() => goTo("signin")} className="font-medium text-cyan-300 hover:text-cyan-200 transition-colors underline-offset-4 hover:underline">Sign In</button>
+                <button type="button" onClick={() => goTo("signin")} className="font-medium text-cyan-300 hover:text-cyan-200 transition-colors underline-offset-4 hover:underline">Sign in</button>
               </p>
             </div>
           )}
@@ -223,7 +223,7 @@ export default function SignIn() {
                   <label htmlFor="fp-email" className="block text-sm font-medium text-slate-200 mb-2">Email address</label>
                   <input id="fp-email" type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} placeholder="you@example.com" autoFocus className={inputCls} required />
                 </div>
-                <button type="submit" className={btnCls}>Send Reset Link</button>
+                <button type="submit" className={btnCls}>Send reset link</button>
               </form>
               <button type="button" onClick={() => goTo("signin")} className="mt-6 flex w-full items-center justify-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors">
                 {backArrow} Back to sign in

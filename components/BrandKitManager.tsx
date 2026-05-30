@@ -62,16 +62,26 @@ function ColorSwatch({ label, value, onChange }: {
   label: string; value: string; onChange: (v: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const friendlyLabel = label === 'Primary' ? 'Main colour' : label === 'Secondary' ? 'Supporting colour' : 'Highlight colour';
+  const helper = label === 'Primary'
+    ? 'The colour users notice first.'
+    : label === 'Secondary'
+      ? 'A calmer companion colour.'
+      : 'The colour for emphasis and CTAs.';
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[0.65rem] font-semibold uppercase tracking-widest text-slate-500">{label}</span>
+    <div className="brand-kit-color-swatch">
+      <button type="button" onClick={() => inputRef.current?.click()} className="brand-kit-color-preview" style={{ backgroundColor: value }}>
+        <span>{friendlyLabel}</span>
+        <strong>{value}</strong>
+      </button>
+      <p>{helper}</p>
       <div className="flex flex-wrap items-center gap-1.5">
         {COLOR_PRESETS.map((c) => (
-          <button key={c} onClick={() => onChange(c)}
+          <button key={c} type="button" onClick={() => onChange(c)}
             className={"h-5 w-5 rounded-full border-[1.5px] transition hover:scale-110 " + (value === c ? 'border-cyan-400 shadow-[0_0_0_2px_rgba(34,211,238,0.4)]' : 'border-white/20 hover:border-white/50')}
             style={{ backgroundColor: c }} title={c} />
         ))}
-        <button onClick={() => inputRef.current?.click()}
+        <button type="button" onClick={() => inputRef.current?.click()}
           className="flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-white/30 text-slate-400 transition hover:border-cyan-400 hover:text-cyan-400"
           title="Custom colour">
           <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="currentColor">
@@ -80,8 +90,6 @@ function ColorSwatch({ label, value, onChange }: {
         </button>
         <input ref={inputRef} type="color" value={value}
           onChange={(e) => onChange(e.target.value)} className="sr-only" />
-        <div className="h-5 w-5 rounded-full border border-white/20 shadow-inner" style={{ backgroundColor: value }} />
-        <span className="font-mono text-[0.6rem] text-slate-500">{value}</span>
       </div>
     </div>
   );
@@ -185,14 +193,14 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
       <div className="app-modal-panel w-full max-w-xl overflow-hidden rounded-2xl"
         style={{ maxHeight: '90vh', overflowY: 'auto' }}>
         <div className="app-modal-header sticky top-0 z-10 flex items-center justify-between border-b px-5 py-4">
-          <h2 className="text-base font-semibold text-white">{isNew ? 'New Brand Kit' : 'Edit Brand Kit'}</h2>
+          <h2 className="text-base font-semibold text-white">{isNew ? 'New brand kit' : 'Edit brand kit'}</h2>
           <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white">
             <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5"><path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
           </button>
         </div>
         <div className="p-5 space-y-5">
           <div>
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">Brand Name *</label>
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">Brand name *</label>
             <input value={kit.businessName} onChange={(e) => set('businessName', e.target.value)}
               className="input-cinema w-full rounded-xl px-3 py-2.5 text-sm"
               placeholder="e.g. Acme Corp" maxLength={60} />
@@ -222,8 +230,9 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
             <input ref={logoInputRef} type="file" accept="image/*" className="sr-only" onChange={handleLogoUpload} />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">Brand Colors</label>
-            <div className="grid grid-cols-3 gap-3">
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">Brand colours</label>
+            <p className="mb-3 text-xs text-slate-500">Tap a colour card or preset to update your brand palette.</p>
+            <div className="grid gap-3 sm:grid-cols-3">
               <ColorSwatch label="Primary" value={kit.primaryColor} onChange={(v) => set('primaryColor', v)} />
               <ColorSwatch label="Secondary" value={kit.secondaryColor} onChange={(v) => set('secondaryColor', v)} />
               <ColorSwatch label="Accent" value={kit.accentColor} onChange={(v) => set('accentColor', v)} />
@@ -254,7 +263,7 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
             </div>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">Visual Style</label>
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">Visual style</label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {VISUAL_STYLE_OPTIONS.map((s) => (
                 <button key={s.value} onClick={() => set('visualStyle', s.value as BrandVisualStyle)}
@@ -277,7 +286,7 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
           <button onClick={onClose} className="flex-1 rounded-xl border border-white/10 py-2.5 text-sm text-slate-300 hover:bg-white/10 transition-colors">Cancel</button>
           <button onClick={handleSave} disabled={saving || !kit.businessName.trim()}
             className="flex-1 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-90 disabled:opacity-50 transition-all">
-            {saving ? 'Saving...' : (isNew ? 'Create Kit' : 'Save Changes')}
+            {saving ? 'Saving...' : (isNew ? 'Create kit' : 'Save changes')}
           </button>
         </div>
       </div>

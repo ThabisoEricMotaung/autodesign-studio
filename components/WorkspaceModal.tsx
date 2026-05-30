@@ -209,7 +209,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
             disabled={!name.trim()}
             className="px-5 py-2 text-sm font-semibold text-white rounded-lg bg-gradient-to-r from-cyan-500 to-violet-500 hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
           >
-            {isEdit ? 'Save Changes' : 'Create Workspace'}
+            {isEdit ? 'Save changes' : 'Create workspace'}
           </button>
         </div>
       </div>
