@@ -22,6 +22,7 @@ import UsageCard from '@/components/UsageCard';
 import ActivityFeed from '@/components/ActivityFeed';
 import BrandManager from '@/components/BrandManager';
 import CommandCenter from '@/components/CommandCenter';
+import StudioSound from '@/components/StudioSound';
 import UpgradeModal from '@/components/UpgradeModal';
 import type { FlyerTemplate } from '@/components/Generator';
 import type { BrandKit, SavedProject } from '@/components/FlyerEditor';
@@ -1421,6 +1422,7 @@ export default function Dashboard() {
         open={introVideoOpen}
         onClose={() => setIntroVideoOpen(false)}
       />
+      <StudioSound eventType={generatorContext?.eventType} />
       <HelpAssistant />
       {creditState && (
         <UpgradeModal
