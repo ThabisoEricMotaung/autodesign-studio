@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -717,57 +717,61 @@ function OnboardingPrompt({
       <div className="studio-onboarding-card" ref={modalRef}>
         <div className="studio-onboarding-hero" aria-hidden="true">
           <div className="studio-onboarding-orbit">
-            <Wand2 className="h-6 w-6 text-cyan-100" />
+            <Wand2 className="h-6 w-6 studio-onboarding-icon" />
           </div>
         </div>
 
         <div className="text-center">
-          <span className="inline-flex rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-[0.68rem] font-bold uppercase tracking-[0.16em] text-cyan-100">
+          <span className="studio-onboarding-badge">
             Studio Walkthrough
           </span>
-          <h2 id="studio-onboarding-title" className="mx-auto mt-5 max-w-md text-[clamp(1.75rem,6vw,2.35rem)] font-semibold leading-tight text-white">
+          <h2 id="studio-onboarding-title" className="studio-onboarding-title mx-auto mt-5 max-w-md">
             Welcome to AutoDesign Studio
           </h2>
-          <p id="studio-onboarding-description" className="mx-auto mt-3 max-w-[29rem] text-sm leading-6 text-slate-200 sm:text-[0.95rem]">
+          <p id="studio-onboarding-description" className="studio-onboarding-sub mx-auto mt-3 max-w-[29rem]">
             Take a quick optional tour to learn the dashboard, creative tools, exports, brand kits, and content calendar.
           </p>
         </div>
 
         <div className="studio-onboarding-footer">
           <div className="grid gap-2 sm:grid-cols-2">
+            {/* Primary — always gradient, always white text */}
             <button
               type="button"
               onClick={onStart}
-              className="inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-5 text-sm font-semibold text-white shadow-[0_16px_40px_rgba(56,189,248,0.20)] transition hover:scale-[1.01]"
+              className="studio-onboarding-btn-primary"
             >
               Start tour
             </button>
+            {/* Secondary — adaptive surface */}
             <button
               type="button"
               onClick={onSkip}
-              className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.05] px-5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+              className="studio-onboarding-btn-secondary"
             >
               Skip for now
             </button>
           </div>
 
-          <div className="mt-4 flex flex-col gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="studio-onboarding-tertiary-row">
+            {/* Tertiary — watch intro */}
             <button
               type="button"
               onClick={onOpenVideo}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.04] px-4 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+              className="studio-onboarding-btn-tertiary"
             >
               <Video className="h-4 w-4" />
               Watch quick intro
             </button>
-            <label className="flex min-h-11 items-center justify-center gap-3 rounded-full px-2 text-sm font-medium text-slate-200 sm:justify-start">
+            {/* Checkbox — adaptive */}
+            <label className="studio-onboarding-checkbox-label">
               <input
                 type="checkbox"
                 checked={dontShowAgain}
                 onChange={(event) => onDontShowAgainChange(event.currentTarget.checked)}
-                className="h-4 w-4 rounded border-white/20 bg-slate-950 text-cyan-300 focus:ring-cyan-300"
+                className="studio-onboarding-checkbox"
               />
-              Don&apos;t show again
+              <span>Don&apos;t show again</span>
             </label>
           </div>
         </div>
@@ -1368,7 +1372,7 @@ export default function Dashboard() {
 
         {/* Scrollable content */}
         <main className="min-w-0 flex-1 overflow-y-auto custom-scrollbar">
-          <div className="mx-auto w-full max-w-[1160px] px-3 py-5 sm:px-6 sm:py-7">
+          <div className="mx-auto w-full max-w-[1160px] px-4 py-5 sm:px-6 sm:py-7">
             <section hidden={mode !== 'overview'} className={mode === 'overview' ? 'block' : 'hidden'}>
               {overviewContent}
             </section>

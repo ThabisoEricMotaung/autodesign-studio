@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import React from 'react';
 import { Plus, ChevronLeft, ChevronRight, Settings, LayoutGrid, Check } from 'lucide-react';
 import type { Workspace } from '@/lib/workspaces';
@@ -156,15 +156,15 @@ export default function WorkspaceSidebar(props: Props) {
       {/* Mobile overlay */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-black/70 opacity-100 backdrop-blur-sm transition-opacity duration-300 lg:hidden"
+          className="absolute inset-0 z-[70] bg-black/70 lg:hidden"
           onClick={onMobileClose}
         />
       )}
 
       {/* Desktop sidebar */}
       <aside
-        className={`hidden flex-shrink-0 flex-col border-r border-white/[0.06] sidebar-surface transition-all duration-200 lg:flex ${
-          isExpanded ? 'w-[200px]' : 'w-[52px]'
+        className={`hidden flex-shrink-0 border-r border-white/[0.06] sidebar-surface transition-all duration-200 lg:flex lg:flex-col ${
+          isExpanded ? 'lg:w-[200px]' : 'lg:w-[52px]'
         }`}
       >
         <SidebarContent {...props} />
@@ -172,7 +172,7 @@ export default function WorkspaceSidebar(props: Props) {
 
       {/* Mobile drawer */}
       <aside
-        className={`fixed inset-y-0 left-0 z-[75] flex w-[min(84vw,280px)] flex-col border-r border-white/[0.06] sidebar-surface transition-transform duration-300 ease-out lg:hidden ${
+        className={`absolute inset-y-0 left-0 z-[75] flex w-[min(84vw,280px)] flex-col border-r border-white/[0.06] sidebar-surface transition-transform duration-300 ease-out lg:hidden ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -181,3 +181,4 @@ export default function WorkspaceSidebar(props: Props) {
     </>
   );
 }
+

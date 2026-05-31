@@ -1,4 +1,4 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 :root {
   --background: #020617;
@@ -3215,19 +3215,31 @@ input, select, textarea, button {
 .studio-tour-backdrop {
   position: fixed;
   inset: 0;
-  background:
-    radial-gradient(circle at 50% 18%, rgba(219, 234, 254, 0.20), transparent 38%),
-    rgba(15, 23, 42, 0.28);
-  backdrop-filter: blur(5px) saturate(1.02);
-  -webkit-backdrop-filter: blur(5px) saturate(1.02);
+  /* Softer scrim — avoids double-darkening over the already-dark dashboard */
+  background: rgba(2, 6, 23, 0.32);
+  backdrop-filter: blur(4px) saturate(1.04);
+  -webkit-backdrop-filter: blur(4px) saturate(1.04);
   pointer-events: auto;
   animation: studio-tour-fade 180ms ease-out both;
 }
 
+:root[data-theme="light"] .studio-tour-backdrop {
+  background: rgba(15, 23, 42, 0.26);
+  backdrop-filter: blur(5px) saturate(1.05);
+  -webkit-backdrop-filter: blur(5px) saturate(1.05);
+}
+
+/* Onboarding prompt uses a slightly denser but still restrained scrim */
 .studio-onboarding-backdrop {
-  background: rgba(2, 6, 12, 0.62);
-  backdrop-filter: blur(8px) saturate(0.95);
-  -webkit-backdrop-filter: blur(8px) saturate(0.95);
+  background: rgba(2, 6, 23, 0.52);
+  backdrop-filter: blur(7px) saturate(1.02);
+  -webkit-backdrop-filter: blur(7px) saturate(1.02);
+}
+
+:root[data-theme="light"] .studio-onboarding-backdrop {
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(7px) saturate(1.04);
+  -webkit-backdrop-filter: blur(7px) saturate(1.04);
 }
 
 .studio-video-backdrop {
@@ -3244,69 +3256,118 @@ input, select, textarea, button {
   max-width: calc(100vw - 2rem);
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
-  border: 1px solid rgba(255, 255, 255, 0.42);
   border-radius: 1.35rem;
-  background:
-    radial-gradient(circle at top left, rgba(240, 249, 255, 0.82), transparent 42%),
-    linear-gradient(145deg, rgba(255, 255, 255, 0.86), rgba(232, 240, 255, 0.74) 46%, rgba(243, 232, 255, 0.72)),
-    rgba(248, 250, 252, 0.78);
-  box-shadow:
-    0 24px 70px rgba(15, 23, 42, 0.22),
-    0 10px 30px rgba(56, 189, 248, 0.10),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72);
   padding: 1.05rem;
   pointer-events: auto;
-  color: rgb(15, 23, 42);
-  backdrop-filter: blur(26px) saturate(1.18);
-  -webkit-backdrop-filter: blur(26px) saturate(1.18);
   animation: studio-tour-lift 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  /* ── Light mode (default) — premium frosted surface ── */
+  border: 1px solid rgba(255, 255, 255, 0.46);
+  background:
+    radial-gradient(circle at top left, rgba(240, 249, 255, 0.88), transparent 44%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.90), rgba(232, 240, 255, 0.78) 46%, rgba(243, 232, 255, 0.76));
+  box-shadow:
+    0 28px 72px rgba(15, 23, 42, 0.18),
+    0 10px 30px rgba(56, 189, 248, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.80);
+  color: rgb(15, 23, 42);
+  backdrop-filter: blur(28px) saturate(1.22);
+  -webkit-backdrop-filter: blur(28px) saturate(1.22);
 }
 
+/* ── Dark mode — elevated premium dark surface ── */
+:root[data-theme="dark"] .studio-tour-card,
+html:not([data-theme="light"]) .studio-tour-card {
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background:
+    radial-gradient(circle at 18% 0%, rgba(56, 189, 248, 0.13), transparent 38%),
+    radial-gradient(circle at 85% 90%, rgba(139, 92, 246, 0.10), transparent 34%),
+    linear-gradient(155deg, rgba(17, 24, 42, 0.98), rgba(10, 14, 30, 0.99));
+  box-shadow:
+    0 32px 80px rgba(0, 0, 0, 0.52),
+    0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  color: rgb(226, 232, 240);
+  backdrop-filter: blur(28px) saturate(1.25);
+  -webkit-backdrop-filter: blur(28px) saturate(1.25);
+}
+
+/* ── Tour card typography — tokens from the stable surface system ── */
 .studio-tour-badge {
   display: inline-flex;
-  border: 1px solid rgba(14, 165, 233, 0.20);
   border-radius: 9999px;
-  background: rgba(14, 165, 233, 0.08);
   padding: 0.25rem 0.62rem;
-  color: rgb(14, 116, 144);
   font-size: 0.65rem;
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  /* Light */
+  border: 1px solid rgba(14, 165, 233, 0.24);
+  background: rgba(14, 165, 233, 0.09);
+  color: rgb(8, 105, 134);
+}
+
+:root[data-theme="dark"] .studio-tour-badge,
+html:not([data-theme="light"]) .studio-tour-badge {
+  border-color: rgba(103, 232, 249, 0.22);
+  background: rgba(56, 189, 248, 0.10);
+  color: rgb(103, 232, 249);
 }
 
 .studio-tour-step {
-  color: rgb(71, 85, 105);
   font-size: 0.75rem;
   font-weight: 700;
+  color: rgb(71, 85, 105);
+}
+
+:root[data-theme="dark"] .studio-tour-step,
+html:not([data-theme="light"]) .studio-tour-step {
+  color: rgb(100, 116, 139);
 }
 
 .studio-tour-title {
-  color: rgb(15, 23, 42);
   font-size: 1.08rem;
   font-weight: 720;
   line-height: 1.25;
+  color: rgb(15, 23, 42);
+}
+
+:root[data-theme="dark"] .studio-tour-title,
+html:not([data-theme="light"]) .studio-tour-title {
+  color: rgb(241, 245, 249);
 }
 
 .studio-tour-copy {
   margin-top: 0.5rem;
-  color: rgb(71, 85, 105);
   font-size: 0.9rem;
   line-height: 1.65;
+  color: rgb(71, 85, 105);
+}
+
+:root[data-theme="dark"] .studio-tour-copy,
+html:not([data-theme="light"]) .studio-tour-copy {
+  color: rgb(148, 163, 184);
 }
 
 .studio-tour-captions {
   margin-top: 0.85rem;
-  border: 1px solid rgba(14, 165, 233, 0.14);
   border-radius: 1rem;
-  background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.56), rgba(240, 249, 255, 0.38)),
-    rgba(255, 255, 255, 0.38);
-  color: rgb(51, 65, 85);
   font-size: 0.82rem;
   line-height: 1.6;
   padding: 0.75rem 0.85rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.58);
+  /* Light */
+  border: 1px solid rgba(14, 165, 233, 0.16);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.62), rgba(240, 249, 255, 0.42));
+  color: rgb(51, 65, 85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62);
+}
+
+:root[data-theme="dark"] .studio-tour-captions,
+html:not([data-theme="light"]) .studio-tour-captions {
+  border-color: rgba(56, 189, 248, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgb(148, 163, 184);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .studio-tour-progress-track {
@@ -3337,7 +3398,13 @@ input, select, textarea, button {
   gap: 0.7rem;
   margin-top: 1.15rem;
   padding-top: 1rem;
-  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  /* Light */
+  border-top: 1px solid rgba(148, 163, 184, 0.20);
+}
+
+:root[data-theme="dark"] .studio-tour-footer,
+html:not([data-theme="light"]) .studio-tour-footer {
+  border-top-color: rgba(255, 255, 255, 0.08);
 }
 
 .studio-tour-button {
@@ -3363,29 +3430,55 @@ input, select, textarea, button {
   transform: none;
 }
 
+/* ── Secondary/ghost buttons — adaptive light + dark ── */
 .studio-tour-button-ghost,
 .studio-tour-button-soft {
-  border: 1px solid rgba(100, 116, 139, 0.16);
-  background: rgba(255, 255, 255, 0.46);
+  /* Light mode default */
+  border: 1px solid rgba(100, 116, 139, 0.22);
+  background: rgba(255, 255, 255, 0.62);
   color: rgb(51, 65, 85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 .studio-tour-button-ghost:hover,
 .studio-tour-button-soft:hover {
-  border-color: rgba(14, 165, 233, 0.24);
-  background: rgba(255, 255, 255, 0.68);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+  border-color: rgba(14, 165, 233, 0.30);
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.80);
 }
 
+/* Dark mode secondary buttons */
+:root[data-theme="dark"] .studio-tour-button-ghost,
+:root[data-theme="dark"] .studio-tour-button-soft,
+html:not([data-theme="light"]) .studio-tour-button-ghost,
+html:not([data-theme="light"]) .studio-tour-button-soft {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgb(203, 213, 225);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+:root[data-theme="dark"] .studio-tour-button-ghost:hover,
+:root[data-theme="dark"] .studio-tour-button-soft:hover,
+html:not([data-theme="light"]) .studio-tour-button-ghost:hover,
+html:not([data-theme="light"]) .studio-tour-button-soft:hover {
+  border-color: rgba(103, 232, 249, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: rgb(226, 232, 240);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* ── Primary button — always gradient, always readable ── */
 .studio-tour-button-primary {
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   background: linear-gradient(90deg, rgb(34, 211, 238), rgb(99, 102, 241), rgb(168, 85, 247));
-  color: white;
-  box-shadow: 0 14px 32px rgba(79, 70, 229, 0.24);
+  color: #ffffff;
+  box-shadow: 0 14px 32px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .studio-tour-button-primary:hover {
-  box-shadow: 0 18px 38px rgba(79, 70, 229, 0.28);
+  filter: brightness(1.06);
+  box-shadow: 0 18px 42px rgba(79, 70, 229, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 
 .studio-tour-select-label {
@@ -3396,15 +3489,24 @@ input, select, textarea, button {
 
 .studio-tour-speed-select {
   min-height: 44px;
-  border: 1px solid rgba(100, 116, 139, 0.16);
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.52);
-  color: rgb(51, 65, 85);
   font-size: 0.82rem;
   font-weight: 700;
   padding: 0 2rem 0 0.9rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
   outline: none;
+  /* Light */
+  border: 1px solid rgba(100, 116, 139, 0.20);
+  background: rgba(255, 255, 255, 0.62);
+  color: rgb(51, 65, 85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.58);
+}
+
+:root[data-theme="dark"] .studio-tour-speed-select,
+html:not([data-theme="light"]) .studio-tour-speed-select {
+  border-color: rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgb(203, 213, 225);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .studio-tour-speed-select:focus-visible {
@@ -3422,18 +3524,36 @@ input, select, textarea, button {
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
   transform: translate(-50%, -50%);
-  border: 1px solid rgba(226, 232, 240, 0.14);
   border-radius: 1.75rem;
-  background:
-    radial-gradient(circle at top, rgba(56, 189, 248, 0.12), transparent 36%),
-    linear-gradient(160deg, rgba(17, 24, 39, 0.92), rgba(8, 13, 22, 0.96)),
-    rgba(15, 23, 42, 0.84);
-  box-shadow: 0 34px 100px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.02), inset 0 1px 0 rgba(255, 255, 255, 0.10);
   padding: 1.5rem;
   pointer-events: auto;
-  backdrop-filter: blur(24px) saturate(1.22);
-  -webkit-backdrop-filter: blur(24px) saturate(1.22);
   animation: studio-tour-lift 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  /* ── Light mode — premium bright surface ── */
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background:
+    radial-gradient(circle at 30% 0%, rgba(56, 189, 248, 0.08), transparent 44%),
+    radial-gradient(circle at 80% 100%, rgba(139, 92, 246, 0.07), transparent 38%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(248, 251, 253, 0.90));
+  box-shadow:
+    0 32px 100px rgba(15, 23, 42, 0.16),
+    0 10px 32px rgba(56, 189, 248, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+}
+
+/* ── Dark mode — elevated cinematic surface ── */
+:root[data-theme="dark"] .studio-onboarding-card,
+html:not([data-theme="light"]) .studio-onboarding-card {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background:
+    radial-gradient(circle at 30% 0%, rgba(56, 189, 248, 0.13), transparent 40%),
+    radial-gradient(circle at 80% 100%, rgba(139, 92, 246, 0.10), transparent 38%),
+    linear-gradient(160deg, rgba(15, 23, 42, 0.98), rgba(6, 10, 22, 0.99));
+  box-shadow:
+    0 40px 110px rgba(0, 0, 0, 0.58),
+    0 1px 0 rgba(255, 255, 255, 0.07) inset;
 }
 
 .studio-video-card {
@@ -3550,25 +3670,282 @@ input, select, textarea, button {
   width: 4.25rem;
   height: 4.25rem;
   place-items: center;
-  border: 1px solid rgba(125, 211, 252, 0.20);
   border-radius: 1.35rem;
+  /* Light */
+  border: 1px solid rgba(14, 165, 233, 0.22);
+  background:
+    linear-gradient(145deg, rgba(14, 165, 233, 0.14), rgba(124, 58, 237, 0.10)),
+    rgba(255, 255, 255, 0.72);
+  box-shadow: 0 14px 38px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.80);
+}
+
+:root[data-theme="dark"] .studio-onboarding-orbit,
+html:not([data-theme="light"]) .studio-onboarding-orbit {
+  border-color: rgba(125, 211, 252, 0.20);
   background:
     linear-gradient(145deg, rgba(14, 165, 233, 0.18), rgba(124, 58, 237, 0.14)),
     rgba(255, 255, 255, 0.04);
-  box-shadow: 0 18px 48px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 48px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 
 .studio-onboarding-footer {
   margin-top: 1.5rem;
   border-radius: 1.25rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(2, 6, 23, 0.30);
   padding: 0.85rem;
+  /* Light */
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(248, 250, 252, 0.62);
 }
 
-.studio-tour-card :where(button, input):focus-visible,
-.studio-onboarding-card :where(button, input):focus-visible,
-.studio-video-card :where(button, input):focus-visible {
+:root[data-theme="dark"] .studio-onboarding-footer,
+html:not([data-theme="light"]) .studio-onboarding-footer {
+  border-color: rgba(255, 255, 255, 0.07);
+  background: rgba(2, 6, 23, 0.28);
+}
+
+/* ================================================================
+   ONBOARDING CARD — fully adaptive CSS classes
+   All colours are explicit here, no Tailwind class dependency.
+   ================================================================ */
+
+/* ── Icon ── */
+.studio-onboarding-icon {
+  color: rgb(14, 116, 144);  /* light */
+}
+:root[data-theme="dark"] .studio-onboarding-icon,
+html:not([data-theme="light"]) .studio-onboarding-icon {
+  color: rgb(103, 232, 249);
+}
+
+/* ── Badge ── */
+.studio-onboarding-badge {
+  display: inline-flex;
+  border-radius: 9999px;
+  padding: 0.28rem 0.85rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  /* Light */
+  border: 1px solid rgba(14, 165, 233, 0.26);
+  background: rgba(14, 165, 233, 0.09);
+  color: rgb(8, 105, 134);
+}
+:root[data-theme="dark"] .studio-onboarding-badge,
+html:not([data-theme="light"]) .studio-onboarding-badge {
+  border-color: rgba(103, 232, 249, 0.22);
+  background: rgba(56, 189, 248, 0.10);
+  color: rgb(125, 211, 252);
+}
+
+/* ── Title ── */
+.studio-onboarding-title {
+  font-size: clamp(1.65rem, 5.5vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  /* Light */
+  color: rgb(15, 23, 42);
+}
+:root[data-theme="dark"] .studio-onboarding-title,
+html:not([data-theme="light"]) .studio-onboarding-title {
+  color: rgb(241, 245, 249);
+}
+
+/* ── Subtitle ── */
+.studio-onboarding-sub {
+  font-size: clamp(0.88rem, 2.5vw, 0.96rem);
+  line-height: 1.65;
+  /* Light */
+  color: rgb(71, 85, 105);
+}
+:root[data-theme="dark"] .studio-onboarding-sub,
+html:not([data-theme="light"]) .studio-onboarding-sub {
+  color: rgb(148, 163, 184);
+}
+
+/* ── Primary button (Start tour) — always gradient ── */
+.studio-onboarding-btn-primary {
+  display: inline-flex;
+  min-height: 44px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 0 1.25rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: linear-gradient(135deg, rgb(34, 211, 238), rgb(99, 102, 241), rgb(168, 85, 247));
+  color: #ffffff;
+  box-shadow: 0 16px 42px rgba(56, 189, 248, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: filter 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+.studio-onboarding-btn-primary:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px) scale(1.01);
+  box-shadow: 0 20px 50px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+.studio-onboarding-btn-primary:active {
+  transform: translateY(0) scale(0.99);
+  filter: brightness(1.0);
+}
+
+/* ── Secondary button (Skip) — adaptive surface ── */
+.studio-onboarding-btn-secondary {
+  display: inline-flex;
+  min-height: 44px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 0 1.25rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 180ms ease;
+  /* Light */
+  border: 1px solid rgba(100, 116, 139, 0.22);
+  background: rgba(255, 255, 255, 0.70);
+  color: rgb(51, 65, 85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+.studio-onboarding-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(14, 165, 233, 0.28);
+  color: rgb(15, 23, 42);
+  transform: translateY(-1px);
+}
+:root[data-theme="dark"] .studio-onboarding-btn-secondary,
+html:not([data-theme="light"]) .studio-onboarding-btn-secondary {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgb(203, 213, 225);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+:root[data-theme="dark"] .studio-onboarding-btn-secondary:hover,
+html:not([data-theme="light"]) .studio-onboarding-btn-secondary:hover {
+  border-color: rgba(103, 232, 249, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: rgb(226, 232, 240);
+}
+
+/* ── Tertiary row (Watch intro + checkbox) ── */
+.studio-onboarding-tertiary-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  /* Light */
+  border-top: 1px solid rgba(148, 163, 184, 0.20);
+}
+:root[data-theme="dark"] .studio-onboarding-tertiary-row,
+html:not([data-theme="light"]) .studio-onboarding-tertiary-row {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+@media (min-width: 640px) {
+  .studio-onboarding-tertiary-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+/* ── Tertiary button (Watch intro) ── */
+.studio-onboarding-btn-tertiary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  padding: 0 1.1rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 180ms ease;
+  /* Light */
+  border: 1px solid rgba(100, 116, 139, 0.20);
+  background: rgba(255, 255, 255, 0.58);
+  color: rgb(71, 85, 105);
+}
+.studio-onboarding-btn-tertiary:hover {
+  background: rgba(255, 255, 255, 0.80);
+  border-color: rgba(14, 165, 233, 0.26);
+  color: rgb(8, 105, 134);
+  transform: translateY(-1px);
+}
+:root[data-theme="dark"] .studio-onboarding-btn-tertiary,
+html:not([data-theme="light"]) .studio-onboarding-btn-tertiary {
+  border-color: rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgb(148, 163, 184);
+}
+:root[data-theme="dark"] .studio-onboarding-btn-tertiary:hover,
+html:not([data-theme="light"]) .studio-onboarding-btn-tertiary:hover {
+  border-color: rgba(103, 232, 249, 0.24);
+  background: rgba(255, 255, 255, 0.10);
+  color: rgb(203, 213, 225);
+}
+
+/* ── Checkbox label ── */
+.studio-onboarding-checkbox-label {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  /* Light */
+  color: rgb(71, 85, 105);
+}
+:root[data-theme="dark"] .studio-onboarding-checkbox-label,
+html:not([data-theme="light"]) .studio-onboarding-checkbox-label {
+  color: rgb(148, 163, 184);
+}
+@media (min-width: 640px) {
+  .studio-onboarding-checkbox-label {
+    justify-content: flex-start;
+  }
+}
+
+/* ── Checkbox input ── */
+.studio-onboarding-checkbox {
+  flex-shrink: 0;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 0.3rem;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  /* Light */
+  border: 1.5px solid rgba(100, 116, 139, 0.40);
+  background: rgba(255, 255, 255, 0.82);
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+.studio-onboarding-checkbox:checked {
+  background: linear-gradient(135deg, rgb(34, 211, 238), rgb(99, 102, 241));
+  border-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 12 12' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 6l3 3 5-5' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 80%;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.studio-onboarding-checkbox:focus-visible {
+  outline: 2px solid rgba(103, 232, 249, 0.82);
+  outline-offset: 2px;
+}
+:root[data-theme="dark"] .studio-onboarding-checkbox,
+html:not([data-theme="light"]) .studio-onboarding-checkbox {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+/* ── Focus states ── */
+.studio-tour-card :where(button, input, select):focus-visible,
+.studio-onboarding-card :where(button, input, select):focus-visible,
+.studio-video-card :where(button, input, select):focus-visible {
   outline: 2px solid rgba(103, 232, 249, 0.92);
   outline-offset: 2px;
 }
@@ -5561,9 +5938,8 @@ body {
 
 @media (max-width: 767px) {
   .upscroll-button {
-    right: auto;
-    left: max(0.75rem, env(safe-area-inset-left));
-    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    right: max(0.75rem, env(safe-area-inset-right));
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
     width: 2.8rem;
     height: 2.8rem;
   }
@@ -10127,4 +10503,27 @@ body {
   .cc-exec-pill-value { font-size: 0.9rem; }
   .cc-weekly-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cc-health-bar-wrap { width: 3.5rem; }
+}
+
+/* ================================================================
+   MOBILE SHELL SAFETY LAYER
+   Ensures the dashboard sidebar never occupies layout width on
+   mobile even if Tailwind class ordering produces unexpected results.
+   ================================================================ */
+@media (max-width: 1023px) {
+  /* Desktop aside in the dashboard shell must not take flex space */
+  [data-tour="dashboard-shell"] > aside.hidden {
+    display: none !important;
+  }
+  /* Ensure root shell uses relative+overflow so absolute children are clipped */
+  [data-tour="dashboard-shell"] {
+    position: relative;
+    overflow: hidden;
+  }
+  /* Main content column must fill the shell */
+  [data-tour="dashboard-shell"] > div {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
 }
