@@ -58,15 +58,17 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="app-modal-header flex items-center justify-between border-b px-6 py-4">
+        <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-white/[0.08]">
           <h2 className="text-base font-semibold text-white">
-            {isEdit ? 'Edit Workspace' : 'New Workspace'}
+            {isEdit ? 'Workspace Settings' : 'Create Workspace'}
           </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="text-white/40 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.04] text-[#7f8da3] transition-colors hover:bg-white/[0.08] hover:text-white"
+            aria-label="Close"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 

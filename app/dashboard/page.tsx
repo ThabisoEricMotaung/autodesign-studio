@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,12 +17,13 @@ import BrandDNADashboard from '@/components/BrandDNADashboard';
 import WorkspaceSidebar from '@/components/WorkspaceSidebar';
 import WorkspaceModal from '@/components/WorkspaceModal';
 import HelpAssistant from '@/components/HelpAssistant';
+import SetupWizard from '@/components/SetupWizard';
+import { needsSetupWizard, clearSetupPrefs } from '@/lib/setupWizard';
 import TemplateMarketplace from '@/components/TemplateMarketplace';
 import UsageCard from '@/components/UsageCard';
 import ActivityFeed from '@/components/ActivityFeed';
 import BrandManager from '@/components/BrandManager';
 import CommandCenter from '@/components/CommandCenter';
-import StudioSound from '@/components/StudioSound';
 import UpgradeModal from '@/components/UpgradeModal';
 import type { FlyerTemplate } from '@/components/Generator';
 import type { BrandKit, SavedProject } from '@/components/FlyerEditor';
@@ -866,6 +867,7 @@ export default function Dashboard() {
   const [generatorKey, setGeneratorKey]                 = useState(0);
   const [workspaces, setWorkspaces]                     = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceIdState]  = useState<string | null>(null);
+  const [showWizard,    setShowWizard]                  = useState(false);
   const [sidebarExpanded, setSidebarExpanded]           = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen]       = useState(false);
   const [tourPromptOpen, setTourPromptOpen]             = useState(false);
@@ -885,8 +887,15 @@ export default function Dashboard() {
     const p = getProfile();
     if (!p) { router.push('/auth/signin'); return; }
     setProfile(p);
-    const savedMode = window.localStorage.getItem(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`) as WorkspaceMode | null;
-    if (savedMode === 'overview' || savedMode === 'studio' || savedMode === 'calendar' || savedMode === 'templates') setMode(savedMode);
+    const savedModeRaw = window.localStorage.getItem(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`);
+    const VALID_MODES: WorkspaceMode[] = ['overview', 'studio', 'calendar', 'templates'];
+    if (savedModeRaw && VALID_MODES.includes(savedModeRaw as WorkspaceMode)) {
+      setMode(savedModeRaw as WorkspaceMode);
+    } else if (savedModeRaw) {
+      // Clear corrupted/stale value and default to overview
+      window.localStorage.removeItem(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`);
+    }
+    if (needsSetupWizard()) setShowWizard(true);
     setShowWelcome(consumeWelcomeFlag());
     setSavedProjects(loadProjects<SavedProject>(p.email));
     const kits = loadBrandKits(p.email);
@@ -1040,7 +1049,7 @@ export default function Dashboard() {
     window.history.replaceState({ autodesignMode: mode }, '', window.location.pathname);
     const onPopState = (event: PopStateEvent) => {
       const nextMode = event.state?.autodesignMode as WorkspaceMode | undefined;
-      if (!nextMode) return;
+      if (!nextMode || !(['overview', 'studio', 'calendar', 'templates'] as string[]).includes(nextMode)) return;
       isRestoringModeRef.current = true;
       setMode(nextMode);
       window.localStorage.setItem(`${WORKSPACE_MODE_STORAGE_KEY}:${profile.email}`, nextMode);
@@ -1112,6 +1121,14 @@ export default function Dashboard() {
   const totalMembers = activeWorkspace?.members?.length ?? 0;
   const activeWorkspaceName = activeWorkspace?.name ?? 'Workspace';
   const tourButtonLabel = tourStatus === 'not_started' ? 'Start tour' : 'Replay tour';
+
+  // Restart wizard from Settings — expose via window for WorkspaceModal or dev console
+  if (typeof window !== 'undefined') {
+    (window as Window & { __restartWizard?: () => void }).__restartWizard = () => {
+      clearSetupPrefs();
+      setShowWizard(true);
+    };
+  }
 
   if (isLoading) {
     return (
@@ -1422,8 +1439,29 @@ export default function Dashboard() {
         open={introVideoOpen}
         onClose={() => setIntroVideoOpen(false)}
       />
-      <StudioSound eventType={generatorContext?.eventType} />
       <HelpAssistant />
+      {showWizard && (
+        <SetupWizard
+          userEmail={profile?.email ?? ''}
+          workspaceId={activeWorkspaceId}
+          onClose={(applied) => {
+            setShowWizard(false);
+            if (applied) {
+              // Refresh brand kits so wizard-created kit appears immediately
+              if (profile) {
+                const kits = loadBrandKits(profile.email);
+                setSavedBrandKits(kits);
+                const activeId = getActiveBrandKitId(profile.email);
+                setActiveBrandKitIdState(activeId);
+                if (activeId) {
+                  const kit = kits.find((k) => k.id === activeId);
+                  if (kit) setBrandKit(toFlyerBrandKit(kit));
+                }
+              }
+            }
+          }}
+        />
+      )}
       {creditState && (
         <UpgradeModal
           open={upgradeModalOpen}
