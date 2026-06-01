@@ -1,10 +1,10 @@
-﻿import type { Metadata, Viewport } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import ContrastManager from "@/components/ContrastManager";
 import ThemeToggle from "@/components/ThemeToggle";
 import UpScrollButton from "@/components/UpScrollButton";
-import StudioSound from "@/components/StudioSound";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -29,6 +29,7 @@ export const viewport: Viewport = {
 const themeInitScript = `
 (() => {
   try {
+    // Pre-hydration exception: keep the saved theme stable before client modules load.
     const stored = localStorage.getItem('autodesign-theme-mode');
     const mode = stored === 'light' || stored === 'dark' || stored === 'auto' ? stored : 'auto';
     const hour = new Date().getHours();
@@ -54,12 +55,13 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <Script id="autodesign-theme-init" strategy="beforeInteractive">
+          {themeInitScript}
+        </Script>
       </head>
-      <body className="app-chrome min-h-full flex flex-col">
+      <body className="app-chrome min-h-full flex flex-col" suppressHydrationWarning>
         <ContrastManager />
         <ThemeToggle />
-        <StudioSound />
         {children}
         <UpScrollButton />
       </body>

@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { createContext, useCallback, useContext, useState, useRef, useEffect, type CSSProperties, type ElementType, type RefObject } from 'react';
+import dynamic from 'next/dynamic';
 import { toPng } from 'html-to-image';
 import jsPDF from 'jspdf';
 import {
@@ -8,12 +9,18 @@ import {
 } from 'lucide-react';
 import DarkDropdown from './DarkDropdown';
 import CanvasToolbar, { type CanvasTextStyle, type CanvasStyleMap, type CanvasElementType } from './CanvasToolbar';
-import CampaignGenerator from './CampaignGenerator';
-import MotionStudio from './MotionStudio';
-import CollaborationWorkspace from './CollaborationWorkspace';
+import { getProjects } from '@/lib/storage/localStorageAdapter';
 import { type GeneratorContext, loadProjects as loadProjectsFromStorage, persistProjects as persistProjectsToStorage, MAX_PROJECTS } from '@/lib/projects';
 import { getShare, setShareVisibility, shareUrl, upsertShare } from '@/lib/shareStorage';
 import { SOCIAL_PLATFORMS } from '@/components/SocialPlatformIcons';
+
+const EditorFeatureSkeleton = () => (
+  <div className="lazy-feature-skeleton min-h-32 animate-pulse rounded-2xl border border-white/10 bg-white/[0.025]" role="status" aria-label="Loading editor feature" />
+);
+
+const CampaignGenerator = dynamic(() => import('./CampaignGenerator'), { loading: EditorFeatureSkeleton });
+const MotionStudio = dynamic(() => import('./MotionStudio'), { loading: EditorFeatureSkeleton });
+const CollaborationWorkspace = dynamic(() => import('./CollaborationWorkspace'), { loading: EditorFeatureSkeleton });
 
 interface FlyerData {
   header: string;
@@ -1593,9 +1600,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     if (!userEmail) {
       // Legacy fallback: migrate from un-scoped key on first load
       try {
-        const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw) as SavedProject[];
+        const parsed = getProjects<SavedProject[]>(PROJECTS_STORAGE_KEY, []);
+        if (!parsed.length) return;
         setSavedProjects(parsed.slice(0, MAX_PROJECTS).map((p) => ({
           ...p, snapshot: normalizeSnapshot(p.snapshot),
         })));

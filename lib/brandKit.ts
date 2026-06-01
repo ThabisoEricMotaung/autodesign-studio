@@ -10,6 +10,13 @@
 // For production: upload to S3/R2 and store only the URL.
 
 import type { BrandKit } from '@/components/FlyerEditor';
+import {
+  getBrandKits,
+  getStoredValue,
+  removeStoredValue,
+  saveBrandKits,
+  saveStoredValue,
+} from '@/lib/storage/localStorageAdapter';
 export type { BrandKit };
 
 export type BrandTone =
@@ -55,9 +62,7 @@ export function activeBrandKitKey(userEmail: string, workspaceId?: string): stri
 export function loadBrandKits(userEmail: string, workspaceId?: string): SavedBrandKit[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(brandKitsStorageKey(userEmail, workspaceId));
-    if (!raw) return [];
-    return (JSON.parse(raw) as SavedBrandKit[]).slice(0, MAX_BRAND_KITS);
+    return getBrandKits<SavedBrandKit[]>(brandKitsStorageKey(userEmail, workspaceId), []).slice(0, MAX_BRAND_KITS);
   } catch {
     return [];
   }
@@ -68,9 +73,9 @@ export function loadBrandKits(userEmail: string, workspaceId?: string): SavedBra
 export function persistBrandKits(userEmail: string, kits: SavedBrandKit[], workspaceId?: string): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(
+    saveBrandKits(
       brandKitsStorageKey(userEmail, workspaceId),
-      JSON.stringify(kits.slice(0, MAX_BRAND_KITS)),
+      kits.slice(0, MAX_BRAND_KITS),
     );
   } catch (err) {
     console.error('Failed to save brand kits:', err);
@@ -80,16 +85,16 @@ export function persistBrandKits(userEmail: string, kits: SavedBrandKit[], works
 /** Get the active brand kit ID for a user, optionally scoped to a workspace. */
 export function getActiveBrandKitId(userEmail: string, workspaceId?: string): string | null {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem(activeBrandKitKey(userEmail, workspaceId));
+  return getStoredValue(activeBrandKitKey(userEmail, workspaceId));
 }
 
 /** Set or clear the active brand kit ID, optionally scoped to a workspace. */
 export function setActiveBrandKitId(userEmail: string, kitId: string | null, workspaceId?: string): void {
   if (typeof window === 'undefined') return;
   if (kitId) {
-    localStorage.setItem(activeBrandKitKey(userEmail, workspaceId), kitId);
+    saveStoredValue(activeBrandKitKey(userEmail, workspaceId), kitId);
   } else {
-    localStorage.removeItem(activeBrandKitKey(userEmail, workspaceId));
+    removeStoredValue(activeBrandKitKey(userEmail, workspaceId));
   }
 }
 

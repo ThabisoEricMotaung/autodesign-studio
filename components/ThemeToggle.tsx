@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   THEME_STORAGE_KEY,
   applyAdaptiveTheme,
@@ -10,16 +10,30 @@ import {
   type AdaptiveThemeMode,
   type ResolvedAdaptiveTheme,
 } from '@/lib/adaptiveTheme';
+import { saveStoredValue } from '@/lib/storage/localStorageAdapter';
+
+const THEME_CHANGE_EVENT = 'autodesign-theme-change';
+const themeOptions: AdaptiveThemeMode[] = ['auto', 'light', 'dark'];
+const getServerThemeMode = (): AdaptiveThemeMode => 'auto';
+
+const subscribeToThemeMode = (onStoreChange: () => void) => {
+  window.addEventListener('storage', onStoreChange);
+  window.addEventListener(THEME_CHANGE_EVENT, onStoreChange);
+
+  return () => {
+    window.removeEventListener('storage', onStoreChange);
+    window.removeEventListener(THEME_CHANGE_EVENT, onStoreChange);
+  };
+};
 
 export default function ThemeToggle() {
-  const [mode, setMode] = useState<AdaptiveThemeMode>(getStoredAdaptiveThemeMode);
+  const mode = useSyncExternalStore(subscribeToThemeMode, getStoredAdaptiveThemeMode, getServerThemeMode);
   const [currentTimeTheme, setCurrentTimeTheme] = useState<ResolvedAdaptiveTheme>(getTimeTheme);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     applyAdaptiveTheme(mode);
-    window.localStorage.setItem(THEME_STORAGE_KEY, mode);
 
     if (mode !== 'auto') return;
     const interval = window.setInterval(() => {
@@ -55,7 +69,6 @@ export default function ThemeToggle() {
     };
   }, [menuOpen]);
 
-  const options: AdaptiveThemeMode[] = ['auto', 'light', 'dark'];
   const resolvedTheme = mode === 'auto' ? currentTimeTheme : mode;
   const compactLabel = mode === 'auto' ? `Auto theme, currently ${resolvedTheme}` : `${mode} theme`;
 
@@ -109,14 +122,15 @@ export default function ThemeToggle() {
           }`}
           role="menu"
         >
-          {options.map((option) => {
+          {themeOptions.map((option) => {
             const selected = mode === option;
             return (
               <button
                 key={option}
                 type="button"
                 onClick={() => {
-                  setMode(option);
+                  saveStoredValue(THEME_STORAGE_KEY, option);
+                  window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
                   setMenuOpen(false);
                 }}
                 className={`flex min-h-11 w-full items-center justify-between px-4 py-2 text-left text-sm font-semibold capitalize transition ${

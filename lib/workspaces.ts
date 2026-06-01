@@ -1,3 +1,11 @@
+import {
+  getStoredValue,
+  getWorkspaces,
+  removeStoredValue,
+  saveStoredValue,
+  saveWorkspaces,
+} from '@/lib/storage/localStorageAdapter';
+
 export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'viewer' | 'client';
 
 export interface WorkspaceMember {
@@ -76,9 +84,7 @@ function activeKey(userEmail: string): string {
 export function loadWorkspaces(userEmail: string): Workspace[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(storageKey(userEmail));
-    if (!raw) return [];
-    return JSON.parse(raw) as Workspace[];
+    return getWorkspaces<Workspace[]>(storageKey(userEmail), []);
   } catch {
     return [];
   }
@@ -87,7 +93,7 @@ export function loadWorkspaces(userEmail: string): Workspace[] {
 export function persistWorkspaces(userEmail: string, workspaces: Workspace[]): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(storageKey(userEmail), JSON.stringify(workspaces.slice(0, MAX_WORKSPACES)));
+    saveWorkspaces(storageKey(userEmail), workspaces.slice(0, MAX_WORKSPACES));
   } catch (err) {
     console.error('Failed to save workspaces:', err);
   }
@@ -95,15 +101,15 @@ export function persistWorkspaces(userEmail: string, workspaces: Workspace[]): v
 
 export function getActiveWorkspaceId(userEmail: string): string | null {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem(activeKey(userEmail));
+  return getStoredValue(activeKey(userEmail));
 }
 
 export function setActiveWorkspaceId(userEmail: string, id: string | null): void {
   if (typeof window === 'undefined') return;
   if (id) {
-    localStorage.setItem(activeKey(userEmail), id);
+    saveStoredValue(activeKey(userEmail), id);
   } else {
-    localStorage.removeItem(activeKey(userEmail));
+    removeStoredValue(activeKey(userEmail));
   }
 }
 

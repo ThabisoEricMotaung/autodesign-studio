@@ -1,3 +1,5 @@
+import { getStoredValue } from '@/lib/storage/localStorageAdapter';
+
 export type AdaptiveThemeMode = 'auto' | 'light' | 'dark';
 export type ResolvedAdaptiveTheme = 'light' | 'dark';
 export type ContrastRole = 'primary' | 'secondary' | 'muted' | 'subtle' | 'helper';
@@ -16,7 +18,7 @@ export const resolveAdaptiveTheme = (mode: AdaptiveThemeMode): ResolvedAdaptiveT
 
 export const getStoredAdaptiveThemeMode = (): AdaptiveThemeMode => {
   if (typeof window === 'undefined') return 'auto';
-  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+  const stored = getStoredValue(THEME_STORAGE_KEY);
   return stored === 'light' || stored === 'dark' || stored === 'auto' ? stored : 'auto';
 };
 

@@ -13,6 +13,8 @@
 
 // ── Plan types ────────────────────────────────────────────────────
 
+import { getUsage, saveUsage } from '@/lib/storage/localStorageAdapter';
+
 export type PlanTier = 'free' | 'creator' | 'business' | 'agency';
 
 export type UsageEventType =
@@ -179,13 +181,13 @@ function isResetDue(state: CreditState): boolean {
 export function loadCreditState(email: string): CreditState {
   if (typeof window === 'undefined') return defaultCreditState();
   try {
-    const raw = localStorage.getItem(creditsKey(email));
-    if (!raw) {
+    const stored = getUsage<CreditState | null>(creditsKey(email), null);
+    if (!stored) {
       const initial = defaultCreditState();
       saveCreditState(email, initial);
       return initial;
     }
-    let state: CreditState = JSON.parse(raw);
+    let state = stored;
     // Auto-reset if monthly period has passed
     if (isResetDue(state)) {
       state = {
@@ -216,7 +218,7 @@ function defaultCreditState(): CreditState {
 export function saveCreditState(email: string, state: CreditState): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(creditsKey(email), JSON.stringify(state));
+    saveUsage(creditsKey(email), state);
   } catch { /* storage full — fail silently */ }
 }
 
@@ -224,8 +226,7 @@ export function saveCreditState(email: string, state: CreditState): void {
 export function loadUsageEvents(email: string): UsageEvent[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(usageKey(email));
-    return raw ? (JSON.parse(raw) as UsageEvent[]) : [];
+    return getUsage<UsageEvent[]>(usageKey(email), []);
   } catch {
     return [];
   }
@@ -234,7 +235,7 @@ export function loadUsageEvents(email: string): UsageEvent[] {
 function saveUsageEvents(email: string, events: UsageEvent[]): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(usageKey(email), JSON.stringify(events.slice(0, MAX_USAGE_EVENTS)));
+    saveUsage(usageKey(email), events.slice(0, MAX_USAGE_EVENTS));
   } catch { /* storage full */ }
 }
 

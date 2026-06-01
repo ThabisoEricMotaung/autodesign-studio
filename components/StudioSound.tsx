@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Music2, Play, Pause, Square, Volume2, VolumeX, X, Sparkles } from 'lucide-react';
+import { getPreferences, savePreferences } from '@/lib/storage/localStorageAdapter';
 
 type MoodId =
   | 'deep-focus' | 'midnight-jazz' | 'rain-piano' | 'nature-sounds'
@@ -51,9 +52,7 @@ function getSuggestedMood(eventType?: string | null): MoodId | null {
 
 function loadPrefs(): Prefs {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PREFS };
-    const p = JSON.parse(raw) as Partial<Prefs>;
+    const p = getPreferences<Partial<Prefs>>(STORAGE_KEY, {});
     return {
       mood:    (p.mood ?? null) as MoodId | null,
       volume:  typeof p.volume === 'number' ? Math.min(1, Math.max(0, p.volume)) : DEFAULT_PREFS.volume,
@@ -64,7 +63,7 @@ function loadPrefs(): Prefs {
 }
 
 function savePrefs(p: Prefs): void {
-  try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
+  try { savePreferences(STORAGE_KEY, p); } catch { /* storage unavailable */ }
 }
 
 export default function StudioSound({ eventType }: { eventType?: string | null }) {
@@ -182,7 +181,7 @@ export default function StudioSound({ eventType }: { eventType?: string | null }
   const controlsDisabled = !prefs.enabled;
 
   return (
-    <>
+    <div ref={panelRef} className="studio-sound-root">
       {continuePrompt && currentMood && prefs.enabled && (
         <div className="studio-sound-continue" role="alertdialog" aria-label="Continue Studio Sound?">
           <span className="studio-sound-continue-emoji" aria-hidden="true">{currentMood.emoji}</span>
@@ -201,8 +200,7 @@ export default function StudioSound({ eventType }: { eventType?: string | null }
         </div>
       )}
 
-      <div ref={panelRef} className="studio-sound-root">
-        {panelOpen && (
+      {panelOpen && (
           <div className="studio-sound-panel" role="region" aria-label="Studio Sound player">
 
             <div className="studio-sound-header">
@@ -329,8 +327,7 @@ export default function StudioSound({ eventType }: { eventType?: string | null }
           <Music2 className="h-4 w-4 shrink-0" aria-hidden />
           <span className="studio-sound-trigger-label">Studio Sound</span>
           {isPlaying && prefs.enabled && <span className="studio-sound-pulse" aria-hidden="true" />}
-        </button>
-      </div>
-    </>
+      </button>
+    </div>
   );
 }

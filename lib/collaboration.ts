@@ -1,5 +1,7 @@
 export type CollaborationRole = 'owner' | 'editor' | 'reviewer' | 'viewer';
 export type ApprovalStatus = 'needs-review' | 'approved' | 'changes-requested';
+import { getPreferences, savePreferences } from '@/lib/storage/localStorageAdapter';
+
 export type CommentTarget = 'text' | 'image' | 'cta' | 'campaign' | 'general';
 export type DesignStatus = 'draft' | 'in-review' | 'approved' | 'archived';
 export type ReviewVisibility = 'private' | 'public';
@@ -151,8 +153,10 @@ export function createInitialCollaborationState(id: string, ownerEmail?: string,
 export function loadCollaborationState(id: string, ownerEmail?: string, designTitle?: string): CollaborationState {
   if (typeof window === 'undefined') return createInitialCollaborationState(id, ownerEmail, designTitle);
   try {
-    const raw = localStorage.getItem(collaborationStorageKey(id));
-    const state = raw ? JSON.parse(raw) as CollaborationState : createInitialCollaborationState(id, ownerEmail, designTitle);
+    const state = getPreferences<CollaborationState>(
+      collaborationStorageKey(id),
+      () => createInitialCollaborationState(id, ownerEmail, designTitle),
+    );
     // Back-fill missing designStatus field for older records
     if (!state.designStatus) state.designStatus = 'draft';
     if (!state.designTitle && designTitle) state.designTitle = designTitle;
@@ -165,7 +169,7 @@ export function loadCollaborationState(id: string, ownerEmail?: string, designTi
 export function saveCollaborationState(state: CollaborationState): CollaborationState {
   const next = { ...state, updatedAt: new Date().toISOString() };
   if (typeof window !== 'undefined') {
-    localStorage.setItem(collaborationStorageKey(next.id), JSON.stringify(next));
+    savePreferences(collaborationStorageKey(next.id), next);
     // Update the summary index for dashboard queries
     updateSummaryIndex(next);
   }
@@ -175,8 +179,7 @@ export function saveCollaborationState(state: CollaborationState): Collaboration
 /** Update the lightweight summary index used by dashboard overview queries. */
 function updateSummaryIndex(state: CollaborationState): void {
   try {
-    const raw = localStorage.getItem(SUMMARY_INDEX_KEY);
-    const index: Record<string, CollaborationSummary> = raw ? JSON.parse(raw) : {};
+    const index = getPreferences<Record<string, CollaborationSummary>>(SUMMARY_INDEX_KEY, {});
     const openComments = state.comments.filter((c) => !c.resolvedAt).length;
     index[state.id] = {
       id: state.id,
@@ -187,7 +190,7 @@ function updateSummaryIndex(state: CollaborationState): void {
       collaboratorCount: state.collaborators.length,
       updatedAt: state.updatedAt,
     };
-    localStorage.setItem(SUMMARY_INDEX_KEY, JSON.stringify(index));
+    savePreferences(SUMMARY_INDEX_KEY, index);
   } catch { /* storage full */ }
 }
 
@@ -209,9 +212,7 @@ export function setDesignStatus(state: CollaborationState, status: DesignStatus,
 export function loadCollaborationSummaries(): CollaborationSummary[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(SUMMARY_INDEX_KEY);
-    if (!raw) return [];
-    return Object.values(JSON.parse(raw) as Record<string, CollaborationSummary>)
+    return Object.values(getPreferences<Record<string, CollaborationSummary>>(SUMMARY_INDEX_KEY, {}))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   } catch {
     return [];

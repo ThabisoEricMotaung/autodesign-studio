@@ -444,6 +444,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            data-campaign-set-toggle
             onClick={() => setEnabled((current) => !current)}
             className="premium-flat-primary min-h-11 rounded-full px-5 py-2.5 text-sm font-semibold"
           >

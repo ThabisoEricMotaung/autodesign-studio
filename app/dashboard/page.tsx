@@ -2,29 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Pencil, CalendarDays, FolderOpen, Palette,
   LogOut, Lock, Clock, Layers, Wand2, Users, LayoutGrid,
   Menu, X, ArrowUpRight, HelpCircle, CheckCircle2, Volume2, VolumeX, Video,
 } from 'lucide-react';
-import Generator from '@/components/Generator';
-import FlyerEditor from '@/components/FlyerEditor';
-import ProjectsPanel from '@/components/ProjectsPanel';
-import ContentCalendar, { type CalendarItem } from '@/components/ContentCalendar';
-import BrandKitManager from '@/components/BrandKitManager';
-import BrandDNADashboard from '@/components/BrandDNADashboard';
+import type { CalendarItem } from '@/components/ContentCalendar';
 import WorkspaceSidebar from '@/components/WorkspaceSidebar';
-import WorkspaceModal from '@/components/WorkspaceModal';
-import HelpAssistant from '@/components/HelpAssistant';
-import SetupWizard from '@/components/SetupWizard';
 import { needsSetupWizard, clearSetupPrefs } from '@/lib/setupWizard';
-import TemplateMarketplace from '@/components/TemplateMarketplace';
-import UsageCard from '@/components/UsageCard';
-import ActivityFeed from '@/components/ActivityFeed';
-import BrandManager from '@/components/BrandManager';
-import CommandCenter from '@/components/CommandCenter';
-import UpgradeModal from '@/components/UpgradeModal';
 import type { FlyerTemplate } from '@/components/Generator';
 import type { BrandKit, SavedProject } from '@/components/FlyerEditor';
 import {
@@ -46,6 +33,34 @@ import {
   getActiveWorkspaceId, setActiveWorkspaceId as persistActiveWsId,
   ensureDefaultWorkspace, type Workspace,
 } from '@/lib/workspaces';
+import { getStoredValue, removeStoredValue, saveStoredValue } from '@/lib/storage/localStorageAdapter';
+
+function FeatureSkeleton({ compact = false }: { compact?: boolean }) {
+  return (
+    <div
+      className={`lazy-feature-skeleton animate-pulse rounded-xl border border-white/[0.07] bg-white/[0.025] ${
+        compact ? 'h-7 w-28' : 'min-h-36 w-full'
+      }`}
+      aria-label="Loading section"
+      role="status"
+    />
+  );
+}
+
+const Generator = dynamic(() => import('@/components/Generator'), { loading: () => <FeatureSkeleton /> });
+const FlyerEditor = dynamic(() => import('@/components/FlyerEditor'), { loading: () => <FeatureSkeleton /> });
+const ProjectsPanel = dynamic(() => import('@/components/ProjectsPanel'), { loading: () => <FeatureSkeleton /> });
+const ContentCalendar = dynamic(() => import('@/components/ContentCalendar'), { loading: () => <FeatureSkeleton /> });
+const BrandKitManager = dynamic(() => import('@/components/BrandKitManager'), { loading: () => <FeatureSkeleton /> });
+const BrandDNADashboard = dynamic(() => import('@/components/BrandDNADashboard'), { loading: () => <FeatureSkeleton /> });
+const WorkspaceModal = dynamic(() => import('@/components/WorkspaceModal'));
+const HelpAssistant = dynamic(() => import('@/components/HelpAssistant'));
+const SetupWizard = dynamic(() => import('@/components/SetupWizard'));
+const StudioSound = dynamic(() => import('@/components/StudioSound'), { loading: () => <FeatureSkeleton compact /> });
+const TemplateMarketplace = dynamic(() => import('@/components/TemplateMarketplace'), { loading: () => <FeatureSkeleton /> });
+const BrandManager = dynamic(() => import('@/components/BrandManager'), { loading: () => <FeatureSkeleton /> });
+const CommandCenter = dynamic(() => import('@/components/CommandCenter'), { loading: () => <FeatureSkeleton /> });
+const UpgradeModal = dynamic(() => import('@/components/UpgradeModal'));
 
 type WorkspaceMode = 'overview' | 'studio' | 'calendar' | 'templates';
 type TourStep = {
@@ -200,12 +215,12 @@ const selectNarrationVoice = (voices: SpeechSynthesisVoice[]) => {
 const getTourStorageKey = (email: string) => `${STUDIO_TOUR_STORAGE_KEY}:${email.toLowerCase()}`;
 
 const readTourStatus = (email: string): TourStatus => {
-  const value = window.localStorage.getItem(getTourStorageKey(email));
+  const value = getStoredValue(getTourStorageKey(email));
   return value === 'skipped' || value === 'completed' ? value : 'not_started';
 };
 
 const writeTourStatus = (email: string, status: TourStatus) => {
-  window.localStorage.setItem(getTourStorageKey(email), status);
+  saveStoredValue(getTourStorageKey(email), status);
 };
 
 // Stat card
@@ -848,6 +863,7 @@ function IntroVideoModal({
 export default function Dashboard() {
   const router = useRouter();
   const [mode, setMode]                                 = useState<WorkspaceMode>('overview');
+  const [visitedModes, setVisitedModes]                 = useState<Set<WorkspaceMode>>(() => new Set(['overview']));
   const [generatedDesign, setGeneratedDesign]           = useState<GeneratedDesign | null>(null);
   const [showEditor, setShowEditor]                     = useState(false);
   const [profile, setProfile]                           = useState<UserProfile | null>(null);
@@ -882,18 +898,27 @@ export default function Dashboard() {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const isRestoringModeRef = useRef(false);
+  const markModeVisited = useCallback((nextMode: WorkspaceMode) => {
+    setVisitedModes((previous) => {
+      if (previous.has(nextMode)) return previous;
+      const next = new Set(previous);
+      next.add(nextMode);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const p = getProfile();
     if (!p) { router.push('/auth/signin'); return; }
     setProfile(p);
-    const savedModeRaw = window.localStorage.getItem(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`);
+    const savedModeRaw = getStoredValue(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`);
     const VALID_MODES: WorkspaceMode[] = ['overview', 'studio', 'calendar', 'templates'];
     if (savedModeRaw && VALID_MODES.includes(savedModeRaw as WorkspaceMode)) {
+      markModeVisited(savedModeRaw as WorkspaceMode);
       setMode(savedModeRaw as WorkspaceMode);
     } else if (savedModeRaw) {
       // Clear corrupted/stale value and default to overview
-      window.localStorage.removeItem(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`);
+      removeStoredValue(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`);
     }
     if (needsSetupWizard()) setShowWizard(true);
     setShowWelcome(consumeWelcomeFlag());
@@ -922,7 +947,7 @@ export default function Dashboard() {
     setCreditState(cs);
     setUsageEvents(loadUsageEvents(p.email));
     setIsLoading(false);
-  }, [router]);
+  }, [markModeVisited, router]);
 
   useEffect(() => () => { revokeBlobUrls(generatedDesign); }, [generatedDesign]);
 
@@ -959,9 +984,10 @@ export default function Dashboard() {
       setGeneratorContext(project.generatorContext);
       setGeneratorKey((k) => k + 1);
     }
+    markModeVisited('studio');
     setMode('studio');
     setTimeout(() => editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-  }, [generatedDesign]);
+  }, [generatedDesign, markModeVisited]);
 
   const handleSaveProject = (project: SavedProject) => {
     setSavedProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
@@ -1026,9 +1052,10 @@ export default function Dashboard() {
       prompt: item.caption, targetAudience: '',
     });
     setShowEditor(true); setProjectToOpen(null);
+    markModeVisited('studio');
     setMode('studio');
     setTimeout(() => editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-  }, [generatedDesign]);
+  }, [generatedDesign, markModeVisited]);
 
   const handleSelectWorkspace = (id: string) => {
     setActiveWorkspaceIdState(id);
@@ -1036,8 +1063,9 @@ export default function Dashboard() {
   };
 
   const handleModeChange = (nextMode: WorkspaceMode) => {
+    markModeVisited(nextMode);
     setMode(nextMode);
-    if (profile) window.localStorage.setItem(`${WORKSPACE_MODE_STORAGE_KEY}:${profile.email}`, nextMode);
+    if (profile) saveStoredValue(`${WORKSPACE_MODE_STORAGE_KEY}:${profile.email}`, nextMode);
     if (typeof window !== 'undefined' && !isRestoringModeRef.current) {
       window.history.pushState({ autodesignMode: nextMode }, '', window.location.pathname);
     }
@@ -1051,14 +1079,15 @@ export default function Dashboard() {
       const nextMode = event.state?.autodesignMode as WorkspaceMode | undefined;
       if (!nextMode || !(['overview', 'studio', 'calendar', 'templates'] as string[]).includes(nextMode)) return;
       isRestoringModeRef.current = true;
+      markModeVisited(nextMode);
       setMode(nextMode);
-      window.localStorage.setItem(`${WORKSPACE_MODE_STORAGE_KEY}:${profile.email}`, nextMode);
+      saveStoredValue(`${WORKSPACE_MODE_STORAGE_KEY}:${profile.email}`, nextMode);
       setMobileSidebarOpen(false);
       window.setTimeout(() => { isRestoringModeRef.current = false; }, 0);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [mode, profile]);
+  }, [markModeVisited, mode, profile]);
 
   const handleTourStepChange = (index: number) => {
     const nextIndex = Math.max(0, Math.min(TOUR_STEPS.length - 1, index));
@@ -1362,6 +1391,7 @@ export default function Dashboard() {
                 </button>
               </div>
             )}
+            {profile && <StudioSound />}
             <button
               type="button"
               onClick={openTour}
@@ -1394,19 +1424,20 @@ export default function Dashboard() {
             <section hidden={mode !== 'overview'} className={mode === 'overview' ? 'block' : 'hidden'}>
               {overviewContent}
             </section>
-            <section hidden={mode !== 'studio'} className={mode === 'studio' ? 'block' : 'hidden'}>
+            {visitedModes.has('studio') && <section hidden={mode !== 'studio'} className={mode === 'studio' ? 'block' : 'hidden'}>
               {studioContent}
-            </section>
-            <section hidden={mode !== 'templates'} className={mode === 'templates' ? 'block' : 'hidden'}>
+            </section>}
+            {visitedModes.has('templates') && <section hidden={mode !== 'templates'} className={mode === 'templates' ? 'block' : 'hidden'}>
               <TemplateMarketplace onUseTemplate={handleUseTemplate} />
-            </section>
-            <section hidden={mode !== 'calendar'} className={mode === 'calendar' ? 'block' : 'hidden'}>
+            </section>}
+            {visitedModes.has('calendar') && <section hidden={mode !== 'calendar'} className={mode === 'calendar' ? 'block' : 'hidden'}>
               <ContentCalendar
                 brandKit={brandKit}
                 userEmail={profile?.email}
                 onGenerateAsset={handleGenerateCalendarAsset}
               />
-            </section>
+            </section>}
+            {!visitedModes.has(mode) && <FeatureSkeleton />}
           </div>
         </main>
       </div>

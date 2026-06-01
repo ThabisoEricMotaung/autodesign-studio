@@ -1,4 +1,5 @@
 import type { BrandKit } from '@/components/FlyerEditor';
+import { getPreferences, removeStoredValue, savePreferences } from '@/lib/storage/localStorageAdapter';
 
 export type BrandPersonalityMode =
   | 'Luxury'
@@ -75,8 +76,7 @@ export function brandDNAStorageKey(userEmail: string, workspaceId?: string): str
 export function loadBrandDNA(userEmail: string, workspaceId?: string): BrandDNAProfile | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(brandDNAStorageKey(userEmail, workspaceId));
-    return raw ? JSON.parse(raw) as BrandDNAProfile : null;
+    return getPreferences<BrandDNAProfile | null>(brandDNAStorageKey(userEmail, workspaceId), null);
   } catch {
     return null;
   }
@@ -84,14 +84,14 @@ export function loadBrandDNA(userEmail: string, workspaceId?: string): BrandDNAP
 
 export function saveBrandDNA(profile: BrandDNAProfile): BrandDNAProfile {
   if (typeof window !== 'undefined') {
-    localStorage.setItem(brandDNAStorageKey(profile.userEmail, profile.workspaceId), JSON.stringify(profile));
+    savePreferences(brandDNAStorageKey(profile.userEmail, profile.workspaceId), profile);
   }
   return profile;
 }
 
 export function clearBrandDNA(userEmail: string, workspaceId?: string): void {
   if (typeof window === 'undefined') return;
-  localStorage.removeItem(brandDNAStorageKey(userEmail, workspaceId));
+  removeStoredValue(brandDNAStorageKey(userEmail, workspaceId));
 }
 
 export function brandDNAProfileToBrandKit(profile: BrandDNAProfile, current: BrandKit): BrandKit {

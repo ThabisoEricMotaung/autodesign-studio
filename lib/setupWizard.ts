@@ -4,6 +4,7 @@
   setActiveBrandKitId,
   type SavedBrandKit,
 } from '@/lib/brandKit';
+import { getPreferences, removeStoredValue, savePreferences } from '@/lib/storage/localStorageAdapter';
 
 export type CreationType = 'business' | 'events' | 'social' | 'campaigns' | 'client';
 export type UseCase = 'small-business' | 'creator' | 'agency' | 'student' | 'organization';
@@ -46,20 +47,19 @@ const STYLE_TO_COLORS: Record<CreativeStyle, { primary: string; secondary: strin
 export function loadSetupPrefs(): SetupPreferences | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(WIZARD_STORAGE_KEY);
-    if (!raw) return null;
-    const p = JSON.parse(raw) as SetupPreferences;
+    const p = getPreferences<SetupPreferences | null>(WIZARD_STORAGE_KEY, null);
+    if (!p) return null;
     if (p.version !== 1) return null;
     return p;
   } catch { return null; }
 }
 
 export function saveSetupPrefs(p: SetupPreferences): void {
-  try { window.localStorage.setItem(WIZARD_STORAGE_KEY, JSON.stringify(p)); } catch {}
+  try { savePreferences(WIZARD_STORAGE_KEY, p); } catch {}
 }
 
 export function clearSetupPrefs(): void {
-  try { window.localStorage.removeItem(WIZARD_STORAGE_KEY); } catch {}
+  try { removeStoredValue(WIZARD_STORAGE_KEY); } catch {}
 }
 
 export function needsSetupWizard(): boolean {
@@ -92,9 +92,9 @@ export function applySetupPrefs(
   }
   if (prefs.soundEnabled && prefs.soundMood) {
     try {
-      window.localStorage.setItem('autodesign-studio-sound', JSON.stringify({
+      savePreferences('autodesign-studio-sound', {
         mood: prefs.soundMood, enabled: true, volume: 0.65, muted: false,
-      }));
+      });
     } catch {}
   }
 }

@@ -7,6 +7,7 @@ import {
   findNearestLocation,
   searchLocationOptions,
 } from '../lib/southAfricaLocations';
+import { getPreferences, savePreferences } from '@/lib/storage/localStorageAdapter';
 
 const RECENT_LOCATION_STORAGE_KEY = 'smart-location-recent-locations';
 const MAX_RECENT_SUGGESTIONS = 5;
@@ -16,9 +17,7 @@ const normalizeValue = (value: string) => value.trim().toLowerCase();
 const loadRecentLocations = (): LocationOption[] => {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(RECENT_LOCATION_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as LocationOption[];
+    const parsed = getPreferences<LocationOption[]>(RECENT_LOCATION_STORAGE_KEY, []);
     return Array.isArray(parsed) ? parsed.slice(0, MAX_RECENT_SUGGESTIONS) : [];
   } catch {
     return [];
@@ -28,7 +27,7 @@ const loadRecentLocations = (): LocationOption[] => {
 const saveRecentLocations = (locations: LocationOption[]) => {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(RECENT_LOCATION_STORAGE_KEY, JSON.stringify(locations.slice(0, MAX_RECENT_SUGGESTIONS)));
+    savePreferences(RECENT_LOCATION_STORAGE_KEY, locations.slice(0, MAX_RECENT_SUGGESTIONS));
   } catch {
     // ignore storage errors
   }

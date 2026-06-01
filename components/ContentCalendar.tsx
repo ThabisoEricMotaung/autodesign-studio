@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { CalendarDays, Zap, LayoutList, BarChart3, X, Loader2, Sparkles, RefreshCw, ChevronDown } from 'lucide-react';
+import { getCampaigns, removeStoredValue, saveCampaigns } from '@/lib/storage/localStorageAdapter';
 
 export type CalendarItem = {
   id: string; date: string; dayOfWeek: string;
@@ -476,23 +477,25 @@ function WeeklyView({
   onSelect: (item: CalendarItem) => void;
   onGenerateAsset?: (item: CalendarItem) => void;
 }) {
-  const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date));
-  const byDate: Record<string, CalendarItem[]> = {};
-  for (const item of sorted) {
-    if (!byDate[item.date]) byDate[item.date] = [];
-    byDate[item.date].push(item);
-  }
-  const dates = Object.keys(byDate);
-
-  const weeks: string[][] = [];
-  let week: string[] = [];
-  for (let i = 0; i < dates.length; i++) {
-    week.push(dates[i]);
-    if (week.length === 7 || i === dates.length - 1) {
-      weeks.push(week);
-      week = [];
+  const { byDate, weeks } = useMemo(() => {
+    const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date));
+    const grouped: Record<string, CalendarItem[]> = {};
+    for (const item of sorted) {
+      if (!grouped[item.date]) grouped[item.date] = [];
+      grouped[item.date].push(item);
     }
-  }
+    const dates = Object.keys(grouped);
+    const groupedWeeks: string[][] = [];
+    let week: string[] = [];
+    for (let i = 0; i < dates.length; i++) {
+      week.push(dates[i]);
+      if (week.length === 7 || i === dates.length - 1) {
+        groupedWeeks.push(week);
+        week = [];
+      }
+    }
+    return { byDate: grouped, weeks: groupedWeeks };
+  }, [items]);
 
   return (
     <div className="space-y-6">
@@ -530,21 +533,22 @@ function MonthlyView({
   onSelect: (item: CalendarItem) => void;
   onGenerateAsset?: (item: CalendarItem) => void;
 }) {
-  const start = new Date(calendarData.startDate + 'T12:00:00');
-  const end = new Date(calendarData.endDate + 'T12:00:00');
-
-  const months: Date[] = [];
-  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-  while (cursor <= end) {
-    months.push(new Date(cursor));
-    cursor.setMonth(cursor.getMonth() + 1);
-  }
-
-  const byDate: Record<string, CalendarItem[]> = {};
-  for (const item of items) {
-    if (!byDate[item.date]) byDate[item.date] = [];
-    byDate[item.date].push(item);
-  }
+  const { months, byDate } = useMemo(() => {
+    const start = new Date(calendarData.startDate + 'T12:00:00');
+    const end = new Date(calendarData.endDate + 'T12:00:00');
+    const visibleMonths: Date[] = [];
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    while (cursor <= end) {
+      visibleMonths.push(new Date(cursor));
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    const grouped: Record<string, CalendarItem[]> = {};
+    for (const item of items) {
+      if (!grouped[item.date]) grouped[item.date] = [];
+      grouped[item.date].push(item);
+    }
+    return { months: visibleMonths, byDate: grouped };
+  }, [calendarData.endDate, calendarData.startDate, items]);
 
   return (
     <div className="space-y-8">
@@ -843,9 +847,8 @@ export default function ContentCalendar({
     if (hydratedRef.current) return;
     hydratedRef.current = true;
     try {
-      const raw = window.localStorage.getItem(storageKey);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as PersistedCalendarState;
+      const saved = getCampaigns<PersistedCalendarState | null>(storageKey, null);
+      if (!saved) return;
       if (saved.calendarData) {
         setCalendarData(saved.calendarData);
         setPhase(saved.phase === 'calendar' ? 'calendar' : 'setup');
@@ -853,7 +856,7 @@ export default function ContentCalendar({
         setSelectedItem(saved.calendarData.items.find((item) => item.id === saved.selectedItemId) ?? null);
       }
     } catch {
-      window.localStorage.removeItem(storageKey);
+      removeStoredValue(storageKey);
     } finally {
       setStorageReady(true);
     }
@@ -867,7 +870,7 @@ export default function ContentCalendar({
       selectedItemId: selectedItem?.id ?? null,
       view,
     };
-    window.localStorage.setItem(storageKey, JSON.stringify(payload));
+    saveCampaigns(storageKey, payload);
   }, [calendarData, phase, selectedItem?.id, storageKey, storageReady, view]);
 
   const handleGenerate = useCallback(async (params: Record<string, unknown>) => {
@@ -904,7 +907,7 @@ export default function ContentCalendar({
     setPhase('setup');
     setError(null);
     setSelectedItem(null);
-    window.localStorage.removeItem(storageKey);
+    removeStoredValue(storageKey);
   }, [storageKey]);
 
   return (

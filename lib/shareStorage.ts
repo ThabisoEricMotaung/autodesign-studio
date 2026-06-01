@@ -1,3 +1,5 @@
+import { getCampaigns, saveCampaigns } from '@/lib/storage/localStorageAdapter';
+
 export type ShareVisibility = 'private' | 'public';
 
 export type SharedDesign = {
@@ -19,8 +21,7 @@ const SHARE_STORAGE_KEY = 'autodesign-public-shares';
 const readAll = (): Record<string, SharedDesign> => {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(SHARE_STORAGE_KEY);
-    return raw ? JSON.parse(raw) as Record<string, SharedDesign> : {};
+    return getCampaigns<Record<string, SharedDesign>>(SHARE_STORAGE_KEY, {});
   } catch {
     return {};
   }
@@ -28,7 +29,7 @@ const readAll = (): Record<string, SharedDesign> => {
 
 const writeAll = (shares: Record<string, SharedDesign>) => {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(shares));
+  saveCampaigns(SHARE_STORAGE_KEY, shares);
 };
 
 export function getShare(id: string): SharedDesign | null {

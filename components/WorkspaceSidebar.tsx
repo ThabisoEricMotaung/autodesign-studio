@@ -172,6 +172,8 @@ export default function WorkspaceSidebar(props: Props) {
 
       {/* Mobile drawer */}
       <aside
+        data-mobile-sidebar
+        style={{ position: 'absolute' }}
         className={`absolute inset-y-0 left-0 z-[75] flex w-[min(84vw,280px)] flex-col border-r border-white/[0.06] sidebar-surface transition-transform duration-300 ease-out lg:hidden ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}

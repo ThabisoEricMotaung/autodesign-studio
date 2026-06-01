@@ -3,6 +3,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { isAuthenticated } from '@/lib/auth';
 
 export default function Home() {
   const router = useRouter();
@@ -10,8 +11,7 @@ export default function Home() {
 
   useEffect(() => {
     // Check if user is logged in
-    const isLoggedIn = localStorage.getItem('isLoggedIn');
-    if (isLoggedIn) {
+    if (isAuthenticated()) {
       router.push('/dashboard');
     }
   }, [router]);

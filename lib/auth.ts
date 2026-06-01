@@ -8,6 +8,14 @@
 //
 // Passwords are NEVER stored. Only safe profile metadata is persisted.
 
+import {
+  getStoredValue,
+  getUserProfile,
+  removeStoredValue,
+  saveStoredValue,
+  saveUserProfile,
+} from '@/lib/storage/localStorageAdapter';
+
 export interface UserProfile {
   name:      string;
   email:     string;
@@ -25,14 +33,14 @@ const WELCOME_KEY = "ads_welcome";
 export function getProfile(): UserProfile | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    if (raw) return JSON.parse(raw) as UserProfile;
+    const saved = getUserProfile<UserProfile | null>(PROFILE_KEY, null);
+    if (saved) return saved;
     // Migrate legacy keys from the previous demo login format
-    if (localStorage.getItem("isLoggedIn") === "true") {
-      const email = localStorage.getItem("userEmail") ?? "user@example.com";
-      const name  = localStorage.getItem("userName")  ?? email.split("@")[0];
+    if (getStoredValue("isLoggedIn") === "true") {
+      const email = getStoredValue("userEmail") ?? "user@example.com";
+      const name  = getStoredValue("userName")  ?? email.split("@")[0];
       const profile: UserProfile = { name, email, createdAt: new Date().toISOString(), isDemo: true };
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      saveUserProfile(PROFILE_KEY, profile);
       return profile;
     }
     return null;
@@ -44,8 +52,8 @@ export function isAuthenticated(): boolean { return getProfile() !== null; }
 /** Returns true once after sign-up, then clears the flag. */
 export function consumeWelcomeFlag(): boolean {
   if (typeof window === "undefined") return false;
-  const flag = localStorage.getItem(WELCOME_KEY) === "1";
-  if (flag) localStorage.removeItem(WELCOME_KEY);
+  const flag = getStoredValue(WELCOME_KEY) === "1";
+  if (flag) removeStoredValue(WELCOME_KEY);
   return flag;
 }
 
@@ -53,15 +61,15 @@ export function consumeWelcomeFlag(): boolean {
 export async function signIn(email: string, _password: string): Promise<UserProfile> {
   const existing = getProfile();
   const profile: UserProfile = existing ?? { name: email.split("@")[0], email, createdAt: new Date().toISOString(), isDemo: true };
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  saveUserProfile(PROFILE_KEY, profile);
   return profile;
 }
 
 // TODO: await supabase.auth.signUp({ email, password, options: { data: { name } } })
 export async function signUp(name: string, email: string, _password: string): Promise<UserProfile> {
   const profile: UserProfile = { name, email, createdAt: new Date().toISOString(), isDemo: true };
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-  localStorage.setItem(WELCOME_KEY, "1");
+  saveUserProfile(PROFILE_KEY, profile);
+  saveStoredValue(WELCOME_KEY, "1");
   return profile;
 }
 
@@ -70,9 +78,9 @@ export async function requestPasswordReset(_email: string): Promise<void> {}
 
 // TODO: await supabase.auth.signOut()
 export function signOut(): void {
-  localStorage.removeItem(PROFILE_KEY);
-  localStorage.removeItem(WELCOME_KEY);
-  localStorage.removeItem("isLoggedIn");
-  localStorage.removeItem("userEmail");
-  localStorage.removeItem("userName");
+  removeStoredValue(PROFILE_KEY);
+  removeStoredValue(WELCOME_KEY);
+  removeStoredValue("isLoggedIn");
+  removeStoredValue("userEmail");
+  removeStoredValue("userName");
 }

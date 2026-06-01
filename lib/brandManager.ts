@@ -19,6 +19,8 @@
 
 // ── Types ─────────────────────────────────────────────────────────
 
+import { getPreferences, removeStoredValue, savePreferences } from '@/lib/storage/localStorageAdapter';
+
 export type VoiceToneTag =
   | 'Premium'     | 'Bold'        | 'Warm'       | 'Playful'
   | 'Authoritative' | 'Conversational' | 'Energetic' | 'Minimal'
@@ -164,8 +166,7 @@ function memoryKey(email: string, workspaceId?: string): string {
 export function loadBrandMemory(email: string, workspaceId?: string): BrandMemory | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(memoryKey(email, workspaceId));
-    return raw ? (JSON.parse(raw) as BrandMemory) : null;
+    return getPreferences<BrandMemory | null>(memoryKey(email, workspaceId), null);
   } catch {
     return null;
   }
@@ -175,7 +176,7 @@ export function saveBrandMemory(memory: BrandMemory): BrandMemory {
   const next = { ...memory, updatedAt: new Date().toISOString() };
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(memoryKey(next.userEmail, next.workspaceId), JSON.stringify(next));
+      savePreferences(memoryKey(next.userEmail, next.workspaceId), next);
     } catch { /* storage full */ }
   }
   return next;
@@ -183,7 +184,7 @@ export function saveBrandMemory(memory: BrandMemory): BrandMemory {
 
 export function clearBrandMemory(email: string, workspaceId?: string): void {
   if (typeof window !== 'undefined') {
-    localStorage.removeItem(memoryKey(email, workspaceId));
+    removeStoredValue(memoryKey(email, workspaceId));
   }
 }
 

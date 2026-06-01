@@ -9,6 +9,8 @@
 //
 // Passwords are never stored. Only safe design metadata is persisted.
 
+import { getProjects, saveProjects } from '@/lib/storage/localStorageAdapter';
+
 export interface GeneratorContext {
   eventType?: string;
   mood?: string;
@@ -40,9 +42,7 @@ export function projectsStorageKey(userEmail: string, workspaceId?: string): str
 export function loadProjects<T>(userEmail: string, workspaceId?: string): T[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(projectsStorageKey(userEmail, workspaceId));
-    if (!raw) return [];
-    return (JSON.parse(raw) as T[]).slice(0, MAX_PROJECTS);
+    return getProjects<T[]>(projectsStorageKey(userEmail, workspaceId), []).slice(0, MAX_PROJECTS);
   } catch {
     return [];
   }
@@ -53,9 +53,9 @@ export function loadProjects<T>(userEmail: string, workspaceId?: string): T[] {
 export function persistProjects<T>(userEmail: string, projects: T[], workspaceId?: string): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(
+    saveProjects(
       projectsStorageKey(userEmail, workspaceId),
-      JSON.stringify((projects as T[]).slice(0, MAX_PROJECTS)),
+      (projects as T[]).slice(0, MAX_PROJECTS),
     );
   } catch (err) {
     console.error('Failed to save projects:', err);
