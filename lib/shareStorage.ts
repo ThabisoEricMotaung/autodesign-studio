@@ -27,6 +27,10 @@ const readAll = (): Record<string, SharedDesign> => {
   }
 };
 
+export function loadShares(): Record<string, SharedDesign> {
+  return readAll();
+}
+
 const writeAll = (shares: Record<string, SharedDesign>) => {
   if (typeof window === 'undefined') return;
   saveCampaigns(SHARE_STORAGE_KEY, shares);

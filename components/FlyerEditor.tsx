@@ -13,6 +13,7 @@ import { getProjects } from '@/lib/storage/localStorageAdapter';
 import { type GeneratorContext, loadProjects as loadProjectsFromStorage, persistProjects as persistProjectsToStorage, MAX_PROJECTS } from '@/lib/projects';
 import { getShare, setShareVisibility, shareUrl, upsertShare } from '@/lib/shareStorage';
 import { SOCIAL_PLATFORMS } from '@/components/SocialPlatformIcons';
+import SharePanelPortal from '@/components/SharePanelPortal';
 
 const EditorFeatureSkeleton = () => (
   <div className="lazy-feature-skeleton min-h-32 animate-pulse rounded-2xl border border-white/10 bg-white/[0.025]" role="status" aria-label="Loading editor feature" />
@@ -21,6 +22,65 @@ const EditorFeatureSkeleton = () => (
 const CampaignGenerator = dynamic(() => import('./CampaignGenerator'), { loading: EditorFeatureSkeleton });
 const MotionStudio = dynamic(() => import('./MotionStudio'), { loading: EditorFeatureSkeleton });
 const CollaborationWorkspace = dynamic(() => import('./CollaborationWorkspace'), { loading: EditorFeatureSkeleton });
+
+function ExportPreviewThumbnail({
+  sourceRef,
+  refreshKey,
+}: {
+  sourceRef: RefObject<HTMLDivElement | null>;
+  refreshKey: string;
+}) {
+  const [thumbnail, setThumbnail] = useState('');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    let cancelled = false;
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      setStatus('loading');
+      secondFrame = window.requestAnimationFrame(() => {
+        const source = sourceRef.current;
+        if (!source) {
+          setStatus('error');
+          return;
+        }
+
+        void toPng(source, {
+          cacheBust: true,
+          pixelRatio: 0.6,
+          backgroundColor: '#ffffff',
+          filter: (node) => !(node instanceof HTMLImageElement && !node.getAttribute('src')),
+        }).then((dataUrl) => {
+          if (!cancelled) setThumbnail(dataUrl);
+        }).catch((error) => {
+          console.warn('Export preview thumbnail capture failed', error);
+          if (!cancelled) setStatus('error');
+        });
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+    };
+  }, [refreshKey, sourceRef]);
+
+  return (
+    <div className="export-preview-thumbnail" data-export-preview-state={status}>
+      {status !== 'error' && thumbnail && (
+        <img
+          src={thumbnail}
+          alt="Export preview thumbnail"
+          onLoad={() => setStatus('ready')}
+          onError={() => setStatus('error')}
+        />
+      )}
+      {status === 'loading' && <div className="export-preview-skeleton" aria-label="Loading export preview" role="status" />}
+      {status === 'error' && <p>Preview unavailable</p>}
+    </div>
+  );
+}
 
 interface FlyerData {
   header: string;
@@ -542,6 +602,40 @@ const IMAGE_PLACEHOLDER_RATIO_BY_FORMAT: Record<ExportFormat, number> = {
 
 const TEXT_FIT_CLASS = 'min-w-0 max-w-full whitespace-normal break-normal [overflow-wrap:normal] hyphens-manual';
 
+const useFlyerTextSafety = (rootRef: RefObject<HTMLDivElement | null>, refreshKey: string) => {
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const headline = root.querySelector<HTMLElement>('[data-drag-id="headline"] :is(h2, input)');
+    const details = root.querySelector<HTMLElement>('[data-drag-id="details"] :is(p, textarea)');
+    const cta = root.querySelector<HTMLElement>('[data-drag-id="cta"] :is(button, input)');
+    const stack = root.querySelector<HTMLElement>('.flyer-text-stack');
+    if (!headline || !details || !cta || !stack) return;
+
+    const lineCount = (node: HTMLElement) => {
+      const computed = window.getComputedStyle(node);
+      const lineHeight = Number.parseFloat(computed.lineHeight) || Number.parseFloat(computed.fontSize);
+      return Math.ceil(node.scrollHeight / Math.max(lineHeight, 1));
+    };
+    const fits = () => (
+      lineCount(headline) <= 2
+      && lineCount(details) <= 3
+      && cta.scrollWidth <= cta.clientWidth + 1
+      && stack.scrollHeight <= stack.clientHeight + 1
+      && root.scrollHeight <= root.clientHeight + 1
+    );
+
+    let scale = 1;
+    root.style.setProperty('--flyer-runtime-text-scale', '1');
+    while (!fits() && scale > 0.12) {
+      scale = Math.max(0.12, scale - 0.03);
+      root.style.setProperty('--flyer-runtime-text-scale', scale.toFixed(2));
+    }
+    root.dataset.textSafe = fits() ? 'true' : 'minimum';
+  }, [refreshKey, rootRef]);
+};
+
 const toPx = (value: number) => `${Math.round(value)}px`;
 
 const scaleDimension = (width: number, ratio: number, previewMin: number, exportMin: number, max: number) => {
@@ -562,7 +656,6 @@ const getTextFitMetrics = (content?: Partial<FlyerTextFitContent>) => {
   const totalPressure = clamp((headline.length + details.length + cta.length - 220) / 360, 0, 1);
   const ctaPressure = clamp((cta.length - 18) / 28, 0, 1);
   const fitPressure = Math.max(headlinePressure, detailPressure, totalPressure);
-  const detailLines = Math.round(clamp(5 - detailPressure * 2 - totalPressure, 3, 5));
   const ctaLeading = clamp(1.05 + ctaPressure * 0.2 + totalPressure * 0.05, 1.05, 1.3);
   const ctaMaxWidthFactor = clamp(0.48 - ctaPressure * 0.08 - totalPressure * 0.04, 0.32, 0.58);
 
@@ -576,7 +669,6 @@ const getTextFitMetrics = (content?: Partial<FlyerTextFitContent>) => {
     detailLeadingReduction: detailPressure * 0.18 + totalPressure * 0.04,
     ctaLeading,
     ctaMaxWidthFactor,
-    detailLines,
     contentPressure: fitPressure,
   };
 };
@@ -649,8 +741,8 @@ const getFlyerTypographyVars = (
     '--flyer-cta-safe-width': toPx(ctaSafeWidth),
     '--flyer-headline-leading': headlineLeading.toFixed(2),
     '--flyer-detail-leading': detailLeading.toFixed(2),
-    '--flyer-headline-lines': '3',
-    '--flyer-detail-lines': String(fit.detailLines),
+    '--flyer-headline-lines': '2',
+    '--flyer-detail-lines': '3',
     '--flyer-radius': toPx(controlRadius),
   };
 };
@@ -821,10 +913,12 @@ const getProjectSource = (snapshot: EditorSnapshot, explicitSource?: SavedProjec
   return snapshot.data.sourcePrompt ? 'AI-generated' : 'manual';
 };
 
-const getProjectSourceLabel = (source: SavedProject['source']) => {
-  if (source === 'AI-generated') return 'Generated';
-  if (source === 'edited') return 'Edited';
-  return 'Manual';
+const formatSavedProjectDate = (iso: string) => {
+  try {
+    return new Date(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch {
+    return '';
+  }
 };
 
 function DraggableControl({
@@ -1063,6 +1157,7 @@ function ShareModal({
   onCopy,
   onDownload,
   copyStatus,
+  onLoadFailure,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1073,6 +1168,7 @@ function ShareModal({
   onCopy: (value: string, label: string) => void;
   onDownload: () => void;
   copyStatus: string;
+  onLoadFailure: (message: string) => void;
 }) {
   const [nativeShareAvailable, setNativeShareAvailable] = useState(false);
 
@@ -1099,9 +1195,13 @@ function ShareModal({
   const workflowPlatforms = SOCIAL_PLATFORMS.filter((p) => p.kind === 'workflow');
 
   return (
-    <div className="share-modal-layer" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
-      <div className="share-modal-backdrop" onClick={onClose} />
-      <div className="share-modal-card">
+    <SharePanelPortal
+      open={open}
+      panelId="editor-share-panel"
+      labelledBy="share-modal-title"
+      onClose={onClose}
+      onLoadFailure={onLoadFailure}
+    >
         <div className="flex items-start justify-between gap-4">
           <div>
             <span className="share-modal-badge">Share</span>
@@ -1234,8 +1334,7 @@ function ShareModal({
         {copyStatus && (
           <div className="share-copy-toast" role="status" aria-live="polite">{copyStatus}</div>
         )}
-      </div>
-    </div>
+    </SharePanelPortal>
   );
 }
 
@@ -1295,6 +1394,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const [workspaceTab, setWorkspaceTab] = useState<EditorWorkspaceTab>('design');
   const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [savedProjectMenuOpenId, setSavedProjectMenuOpenId] = useState<string | null>(null);
   const [previewCaptureSize, setPreviewCaptureSize] = useState(() => ({
     width: EXPORT_FORMATS[initialSnapshot.exportFormat].previewWidth,
     height: EXPORT_FORMATS[initialSnapshot.exportFormat].previewHeight,
@@ -1367,6 +1467,16 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     const timeout = window.setTimeout(() => setToastMessage(''), 6000);
     return () => window.clearTimeout(timeout);
   }, [toastMessage]);
+
+  useEffect(() => {
+    if (!savedProjectMenuOpenId) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-editor-project-menu]')) return;
+      setSavedProjectMenuOpenId(null);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [savedProjectMenuOpenId]);
 
   const showInlineError = useCallback((message: string) => {
     setToastMessage(message);
@@ -2537,10 +2647,13 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       });
     });
   }, [present]);
-  const headlineSize = 'text-[length:var(--flyer-headline-size)]';
-  const detailSize = 'text-[length:var(--flyer-detail-size)]';
-  const ctaTextSize = 'text-[length:var(--flyer-cta-size)]';
-  const contentPadding = 'min-h-0 overflow-hidden px-[var(--flyer-content-x)] pb-[var(--flyer-content-bottom)] pt-[var(--flyer-content-top)]';
+  const textSafetyKey = `${exportFormat}:${template}:${data.headline}:${data.details}:${data.cta}:${previewCaptureSize.width}`;
+  useFlyerTextSafety(flyerRef, textSafetyKey);
+  useFlyerTextSafety(exportFlyerRef, `${textSafetyKey}:export`);
+  const headlineSize = 'text-[length:calc(var(--flyer-headline-size)*var(--flyer-runtime-text-scale,1))]';
+  const detailSize = 'text-[length:calc(var(--flyer-detail-size)*var(--flyer-runtime-text-scale,1))]';
+  const ctaTextSize = 'text-[length:calc(var(--flyer-cta-size)*var(--flyer-runtime-text-scale,1))]';
+  const contentPadding = 'min-h-0 px-[var(--flyer-content-x)] pb-[var(--flyer-content-bottom)] pt-[var(--flyer-content-top)]';
   const stackSpacing = 'flyer-text-stack min-h-0 flex-1 space-y-[var(--flyer-stack-gap)]';
   const ctaSpacing = 'mt-[var(--flyer-cta-gap)] flex-none';
   const ctaPadding = 'px-[var(--flyer-cta-x)] py-[var(--flyer-cta-y)]';
@@ -2549,7 +2662,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const exportImageSectionHeight = getImageSectionHeight(exportFormat, hasImage, true, data, preferences);
   const typographyVars = getFlyerTypographyVars(exportFormat, previewCaptureSize.width, false, data, preferences);
   const exportTypographyVars = getFlyerTypographyVars(exportFormat, exportFormatConfig.width, true, data, preferences);
-  const flyerLayoutStyles = `.flyer-card .flyer-text-stack { overflow: hidden; } .flyer-card [data-drag-id="cta"] { display: flex; justify-content: center; align-items: center; max-width: 100%; overflow: visible; } .flyer-card [data-drag-id="headline"] h2, .flyer-card .flyer-headline-copy { display: -webkit-box; -webkit-line-clamp: var(--flyer-headline-lines); -webkit-box-orient: vertical; overflow: hidden; } .flyer-card [data-drag-id="details"] p, .flyer-card .flyer-detail-copy { display: -webkit-box; -webkit-line-clamp: var(--flyer-detail-lines); -webkit-box-orient: vertical; overflow: hidden; } .flyer-card [data-drag-id="cta"] button, .flyer-card [data-drag-id="cta"] input, .flyer-card .flyer-cta-copy { box-sizing: border-box; display: inline-flex !important; align-items: center; justify-content: center; flex: 0 0 auto; white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; overflow: visible; text-overflow: clip; text-align: center; line-height: var(--flyer-cta-leading); width: fit-content !important; min-width: max-content; max-width: var(--flyer-cta-safe-width); padding-left: max(var(--flyer-cta-x), 0.875rem); padding-right: max(var(--flyer-cta-x), 0.875rem); } .flyer-card [data-drag-id="cta"] button > *, .flyer-card [data-drag-id="cta"] input > *, .flyer-card .flyer-cta-copy > * { white-space: nowrap !important; }`;
+  const flyerLayoutStyles = `.flyer-card .flyer-text-stack { overflow: visible; } .flyer-card [data-drag-id="cta"] { display: flex; justify-content: center; align-items: center; max-width: 100%; overflow: visible; } .flyer-card [data-drag-id="headline"] h2, .flyer-card .flyer-headline-copy, .flyer-card [data-drag-id="details"] p, .flyer-card .flyer-detail-copy { display: block; overflow: visible; overflow-wrap: anywhere; } .flyer-card [data-drag-id="cta"] button, .flyer-card [data-drag-id="cta"] input, .flyer-card .flyer-cta-copy { box-sizing: border-box; display: inline-flex !important; align-items: center; justify-content: center; flex: 0 0 auto; white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; overflow: visible; text-overflow: clip; text-align: center; line-height: var(--flyer-cta-leading); width: fit-content !important; min-width: max-content; max-width: var(--flyer-cta-safe-width); padding-left: max(var(--flyer-cta-x), 0.875rem); padding-right: max(var(--flyer-cta-x), 0.875rem); } .flyer-card [data-drag-id="cta"] button > *, .flyer-card [data-drag-id="cta"] input > *, .flyer-card .flyer-cta-copy > * { white-space: nowrap !important; }`;
   const imageSafeAreaStyles = `.flyer-card .flyer-image-area { box-sizing: border-box; padding-block: clamp(8px, 1.5cqw, 18px) !important; padding-inline: clamp(10px, 2.2cqw, 24px) !important; } .flyer-card .flyer-image-area img { border-radius: clamp(10px, 1.5cqw, 18px); object-position: center 43%; object-fit: contain !important; transform: none !important; }`;
 
 
@@ -2568,7 +2681,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       if (style.weight)   rules.push(`font-weight:${style.weight}!important`);
       if (style.tracking) rules.push(`letter-spacing:${style.tracking}!important`);
       if (style.sizeScale !== undefined && style.sizeScale !== 1)
-        rules.push(`font-size:calc(var(--flyer-${dragId === 'headline' ? 'headline' : dragId === 'details' ? 'detail' : 'cta'}-size)*${style.sizeScale})!important`);
+        rules.push(`font-size:calc(var(--flyer-${dragId === 'headline' ? 'headline' : dragId === 'details' ? 'detail' : 'cta'}-size)*var(--flyer-runtime-text-scale,1)*${style.sizeScale})!important`);
       return rules.length
         ? `.flyer-card [data-drag-id="${dragId}"] ${tags}{${rules.join(';')}}`
         : '';
@@ -2970,20 +3083,28 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                 </button>
               </div>
 
-              <div className="max-h-64 space-y-2 overflow-y-auto pr-0.5 pt-3">
+              <div className="space-y-2 pt-3">
                 {savedProjects.length === 0 ? (
                   <p className="rounded-2xl border border-white/8 bg-white/5 px-3 py-4 text-center text-xs text-slate-400">
                     No projects yet. Generate a design and save it here.
                   </p>
                 ) : (
                   savedProjects.map((project) => {
-                    const src = getProjectSource(project.snapshot, project.source);
-                    const srcLabel = getProjectSourceLabel(src);
                     const isRenaming = renamingProjectId === project.id;
+                    const isMenuOpen = savedProjectMenuOpenId === project.id;
+                    const moodStyle = [project.generatorContext?.mood, project.generatorContext?.visualStyle]
+                      .filter(Boolean)
+                      .join(', ');
                     return (
-                      <div key={project.id} className="rounded-2xl border border-white/10 bg-slate-950/30 p-3 transition hover:border-white/15">
-                        {isRenaming ? (
-                          <div className="flex gap-2">
+                      <div key={project.id} className="project-card spc">
+                        <div className="spc-strip" aria-hidden>
+                          {[project.snapshot.brandKit.primaryColor, project.snapshot.brandKit.secondaryColor, project.snapshot.brandKit.accentColor].map((color, index) => (
+                            <div key={index} className="spc-strip-seg" style={{ backgroundColor: color }} />
+                          ))}
+                        </div>
+
+                        <div className="spc-header">
+                          {isRenaming ? (
                             <input
                               autoFocus
                               type="text"
@@ -2994,52 +3115,67 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
                                 if (e.key === 'Escape') setRenamingProjectId(null);
                               }}
                               onBlur={() => renameProject(project.id, renameValue)}
-                              className="min-w-0 flex-1 rounded-xl border border-cyan-300/30 bg-white/10 px-2.5 py-1.5 text-sm text-white outline-none focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15"
+                              className="spc-rename-input input-cinema"
+                              aria-label="Rename project"
                             />
-                          </div>
-                        ) : (
-                          <>
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="truncate text-sm font-semibold text-white">{project.name}</span>
-                                  <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-widest text-cyan-100">{srcLabel}</span>
+                          ) : (
+                            <h4 className="spc-title">{project.name}</h4>
+                          )}
+                          <div className="spc-header-actions">
+                            {!isRenaming && <span className="spc-badge spc-badge--ai">Generated</span>}
+                            <div className="card-more-wrap" data-editor-project-menu>
+                              <button
+                                type="button"
+                                onClick={() => setSavedProjectMenuOpenId(isMenuOpen ? null : project.id)}
+                                aria-label="More actions"
+                                aria-expanded={isMenuOpen}
+                                aria-haspopup="menu"
+                                className="spc-more-btn"
+                              >
+                                <span aria-hidden>&#8943;</span>
+                              </button>
+                              {isMenuOpen ? (
+                                <div role="menu" className="card-more-menu">
+                                  <button type="button" role="menuitem" className="card-more-item" onClick={() => {
+                                    setSavedProjectMenuOpenId(null);
+                                    setRenamingProjectId(project.id);
+                                    setRenameValue(project.name);
+                                  }}>
+                                    Rename
+                                  </button>
+                                  <button type="button" role="menuitem" className="card-more-item" onClick={() => {
+                                    setSavedProjectMenuOpenId(null);
+                                    duplicateProject(project);
+                                  }}>
+                                    Duplicate
+                                  </button>
+                                  <div role="separator" className="card-more-divider" />
+                                  <button type="button" role="menuitem" className="card-more-item card-more-item--danger" onClick={() => {
+                                    setSavedProjectMenuOpenId(null);
+                                    deleteProject(project.id);
+                                  }}>
+                                    Delete
+                                  </button>
                                 </div>
-                                {project.snapshot.data.headline ? (
-                                  <p className="mt-0.5 truncate text-xs text-slate-400">{project.snapshot.data.headline}</p>
-                                ) : null}
-                                <p className="mt-0.5 text-[0.65rem] text-slate-500">
-                                  {EXPORT_FORMATS[project.snapshot.exportFormat]?.name} | {project.snapshot.template}
-                                </p>
-                              </div>
-                              <div className="flex shrink-0 gap-1 pt-0.5">
-                                {[project.snapshot.brandKit.primaryColor, project.snapshot.brandKit.secondaryColor].map((c, i) => (
-                                  <div key={i} className="h-3 w-3 rounded-full border border-white/20" style={{ backgroundColor: c }} />
-                                ))}
-                              </div>
+                              ) : null}
                             </div>
-                            <div className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-                              {(
-                                [
-                                  { label: 'Open', action: () => reopenProject(project), cls: 'border-cyan-300/25 bg-cyan-300/12 text-cyan-100 hover:bg-cyan-300/18' },
-                                  { label: 'Rename', action: () => { setRenamingProjectId(project.id); setRenameValue(project.name); }, cls: 'border-white/15 bg-white/8 text-white hover:bg-white/15' },
-                                  { label: 'Dupe', action: () => duplicateProject(project), cls: 'border-white/15 bg-white/8 text-white hover:bg-white/15' },
-                                  { label: 'Share', action: () => shareSavedProject(project), cls: 'border-cyan-300/20 bg-cyan-300/10 text-cyan-100 hover:bg-cyan-300/16' },
-                                  { label: 'Delete', action: () => deleteProject(project.id), cls: 'border-red-400/20 bg-red-500/8 text-red-200 hover:bg-red-500/18' },
-                                ] as const
-                              ).map(({ label, action, cls }) => (
-                                <button
-                                  key={label}
-                                  type="button"
-                                  onClick={action}
-                                  className={`min-h-9 rounded-full border px-2.5 py-1.5 text-[0.72rem] font-semibold transition ${cls}`}
-                                >
-                                  {label}
-                                </button>
-                              ))}
-                            </div>
-                          </>
-                        )}
+                          </div>
+                        </div>
+
+                        <div className="spc-body">
+                          <p className="spc-mood-line">{moodStyle || 'Saved creative direction'}</p>
+                          <p className="spc-meta-format">{EXPORT_FORMATS[project.snapshot.exportFormat]?.name} | {project.snapshot.template}</p>
+                          {project.updatedAt ? <p className="spc-meta-date">Updated {formatSavedProjectDate(project.updatedAt)}</p> : null}
+                        </div>
+
+                        <div className="spc-footer">
+                          <button type="button" onClick={() => reopenProject(project)} className="spc-btn spc-btn--primary">
+                            Open
+                          </button>
+                          <button type="button" onClick={() => shareSavedProject(project)} className="spc-btn spc-btn--ghost">
+                            Share
+                          </button>
+                        </div>
                       </div>
                     );
                   })
@@ -3702,6 +3838,10 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
           {/* Export Panel */}
           <div ref={exportPanelRef} className="relative rounded-2xl border border-cyan-300/15 bg-slate-950/55 p-4 shadow-[0_18px_45px_rgba(15,23,42,0.18)] backdrop-blur-3xl" data-tour="export-tools">
             <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-white"><span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200/10 text-xs text-amber-100">X</span> Export options</h3>
+            <ExportPreviewThumbnail
+              sourceRef={flyerRef}
+              refreshKey={`${exportFormat}:${data.finalImageSrc || data.imageUrl || data.generatedImage || ''}:${data.headline}:${data.details}:${data.cta}:${activeBrandKit.accentColor}`}
+            />
 
             {/* Format Selector */}
             <div className="relative z-20 mb-4">
@@ -3882,6 +4022,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         onCopy={copyToClipboard}
         onDownload={() => { void exportPNG(); }}
         copyStatus={shareCopyStatus}
+        onLoadFailure={showInlineError}
       />
     </div>
   );

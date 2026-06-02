@@ -1,6 +1,6 @@
 ﻿'use client';
 import React from 'react';
-import { Plus, ChevronLeft, ChevronRight, Settings, LayoutGrid, Check } from 'lucide-react';
+import { Plus, ChevronLeft, ChevronRight, LayoutGrid, Check } from 'lucide-react';
 import type { Workspace } from '@/lib/workspaces';
 
 interface Props {
@@ -13,6 +13,7 @@ interface Props {
   onToggleExpand: () => void;
   isMobileOpen: boolean;
   onMobileClose: () => void;
+  bottomSlot?: React.ReactNode;
 }
 
 function WorkspaceAvatar({ workspace }: { workspace: Workspace }) {
@@ -39,6 +40,7 @@ function SidebarContent({
   isExpanded,
   onToggleExpand,
   onMobileClose,
+  bottomSlot,
 }: Omit<Props, 'isMobileOpen'>) {
   return (
     <div className="flex h-full flex-col">
@@ -82,8 +84,8 @@ function SidebarContent({
             return (
               <button
                 key={ws.id}
-                onClick={() => { onSelect(ws.id); onMobileClose(); }}
-                title={!isExpanded ? ws.name : undefined}
+                onClick={() => { if (isActive) { onManageWorkspaces(); onMobileClose(); } else { onSelect(ws.id); onMobileClose(); } }}
+                title={!isExpanded ? (isActive ? ws.name + " (click to manage)" : ws.name) : undefined}
                 className={`group relative flex w-full items-center rounded-lg transition-colors ${
                   isExpanded ? 'min-h-11 gap-2.5 px-2 py-2 lg:min-h-0 lg:py-1.5' : 'justify-center p-2'
                 } ${
@@ -133,16 +135,11 @@ function SidebarContent({
 
       {/* Footer */}
       <div className="flex-shrink-0 border-t border-white/[0.06] p-2">
-        <button
-          onClick={() => { onManageWorkspaces(); onMobileClose(); }}
-          title={!isExpanded ? 'Settings' : undefined}
-          className={`flex w-full items-center rounded-lg text-[#7f8da3] transition-colors hover:bg-white/[0.04] hover:text-white ${
-            isExpanded ? 'min-h-11 gap-2.5 px-2 py-2 lg:min-h-0 lg:py-1.5' : 'justify-center p-2'
-          }`}
-        >
-          <Settings className="h-4 w-4 flex-shrink-0" />
-          {isExpanded && <span className="text-[13px]">Settings</span>}
-        </button>
+        {bottomSlot && (
+          <div className={isExpanded ? 'mb-1' : 'mb-1 flex justify-center'}>
+            {bottomSlot}
+          </div>
+        )}
       </div>
     </div>
   );

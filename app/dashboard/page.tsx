@@ -1348,6 +1348,7 @@ export default function Dashboard() {
         onToggleExpand={() => setSidebarExpanded((v) => !v)}
         isMobileOpen={mobileSidebarOpen}
         onMobileClose={() => setMobileSidebarOpen(false)}
+        bottomSlot={profile ? <StudioSound placement="sidebar" sidebarExpanded={sidebarExpanded} /> : undefined}
       />
 
       <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -1391,7 +1392,6 @@ export default function Dashboard() {
                 </button>
               </div>
             )}
-            {profile && <StudioSound />}
             <button
               type="button"
               onClick={openTour}

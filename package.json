@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm run build",
+    "smoke:radar": "node scripts/radar-smoke.mjs",
     "smoke:rc": "node scripts/rc-smoke.mjs"
   },
   "dependencies": {

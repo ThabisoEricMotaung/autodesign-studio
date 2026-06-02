@@ -1,12 +1,12 @@
 ﻿'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { toPng } from 'html-to-image';
 import type { BrandKit } from './FlyerEditor';
 import { getShare, setShareVisibility, shareUrl, upsertShare } from '@/lib/shareStorage';
-import type { CSSProperties } from 'react';
 import { Box, Clapperboard, Copy, Download, Film, ImagePlay, ImagePlus, Link2, Share2, Smartphone, X } from 'lucide-react';
 import { SOCIAL_PLATFORMS } from '@/components/SocialPlatformIcons';
+import SharePanelPortal from '@/components/SharePanelPortal';
 
 type CampaignData = {
   header: string;
@@ -83,17 +83,7 @@ const FONT_STACKS: Record<string, string> = {
   playful: '"Trebuchet MS", "Comic Sans MS", cursive',
 };
 
-const clampWords = (value: string, maxWords: number) => {
-  const words = value.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
-  return words.length > maxWords ? `${words.slice(0, maxWords).join(' ')}` : words.join(' ');
-};
-
-const conciseDetails = (value: string, maxChars: number) => {
-  const clean = value.replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxChars) return clean;
-  const clipped = clean.slice(0, maxChars).replace(/\s+\S*$/, '');
-  return `${clipped}...`;
-};
+const normalizeCampaignText = (value: string) => value.replace(/\s+/g, ' ').trim();
 
 const toSlug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'campaign';
 
@@ -179,6 +169,77 @@ const createZip = (files: Array<{ name: string; bytes: Uint8Array }>) => {
   return new Blob([concatBytes([...locals, centralDirectory, end])], { type: 'application/zip' });
 };
 
+function CampaignThumbnailImage({ src }: { src: string }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  return (
+    <div className="campaign-preview-media" data-export-preview-state={status}>
+      <img
+        src={src}
+        alt=""
+        className="absolute inset-0 h-full w-full object-contain"
+        onLoad={() => setStatus('ready')}
+        onError={() => setStatus('error')}
+      />
+      {status === 'loading' && <div className="export-preview-skeleton" aria-label="Loading campaign preview" role="status" />}
+      {status === 'error' && <p>Preview unavailable</p>}
+    </div>
+  );
+}
+
+function AutoFitCampaignText({
+  children,
+  className,
+  maxLines,
+  minimumSize,
+  singleLine = false,
+  style,
+}: {
+  children: ReactNode;
+  className: string;
+  maxLines: number;
+  minimumSize: number;
+  singleLine?: boolean;
+  style?: CSSProperties;
+}) {
+  const ref = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+
+    node.style.fontSize = '';
+    let size = typeof style?.fontSize === 'number'
+      ? style.fontSize
+      : Number.parseFloat(window.getComputedStyle(node).fontSize);
+    node.style.fontSize = `${size}px`;
+    const fits = () => {
+      const computed = window.getComputedStyle(node);
+      const lineHeight = Number.parseFloat(computed.lineHeight) || size;
+      const lines = Math.ceil(node.scrollHeight / lineHeight);
+      return (singleLine || lines <= maxLines) && node.scrollWidth <= node.clientWidth + 1;
+    };
+
+    while (!fits() && size > minimumSize) {
+      size = Math.max(minimumSize, size - 1);
+      node.style.fontSize = `${size}px`;
+    }
+    node.dataset.textSafe = fits() ? 'true' : 'minimum';
+  }, [children, maxLines, minimumSize, singleLine, style?.fontSize]);
+
+  return (
+    <span
+      ref={ref}
+      className={`${className} campaign-safe-text${singleLine ? ' campaign-safe-text-single-line' : ''}`}
+      data-max-lines={maxLines}
+      data-single-line={singleLine ? 'true' : undefined}
+      style={style}
+    >
+      {children}
+    </span>
+  );
+}
+
 function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = false, previewWidth, stablePreview = false }: CampaignArtworkProps) {
   const scale = preview ? (previewWidth ?? format.previewWidth) / format.width : 1;
   const isWide = format.width > format.height;
@@ -194,7 +255,7 @@ function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = fals
         }}
       >
         {imageSrc ? (
-          <img src={imageSrc} alt="" className="absolute inset-0 h-full w-full object-contain" />
+          <CampaignThumbnailImage key={imageSrc} src={imageSrc} />
         ) : (
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(34,211,238,0.35),transparent_30%),radial-gradient(circle_at_75%_70%,rgba(245,158,11,0.28),transparent_28%)]" />
         )}
@@ -203,17 +264,17 @@ function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = fals
         <div className="absolute inset-0 flex flex-col justify-between gap-[3cqw] p-[clamp(0.65rem,6cqw,1.4rem)]">
           <div>
             <p className="text-[clamp(0.48rem,3.1cqw,0.75rem)] font-semibold uppercase tracking-[0.12em] text-white/75">{format.eyebrow}</p>
-            <h4 className="mt-[4cqw] max-w-[94%] text-[clamp(1rem,9.5cqw,2.4rem)] font-black uppercase leading-[0.9] text-white">
+            <AutoFitCampaignText className="mt-[4cqw] max-w-[94%] text-[clamp(1rem,9.5cqw,2.4rem)] font-black uppercase leading-[0.9] text-white" maxLines={2} minimumSize={1}>
               {format.headline}
-            </h4>
-            <p className="mt-[4cqw] max-w-[92%] text-[clamp(0.58rem,4cqw,0.92rem)] font-medium leading-[1.28] text-white/80">
+            </AutoFitCampaignText>
+            <AutoFitCampaignText className="mt-[4cqw] max-w-[92%] text-[clamp(0.58rem,4cqw,0.92rem)] font-medium leading-[1.28] text-white/80" maxLines={3} minimumSize={1}>
               {format.details}
-            </p>
+            </AutoFitCampaignText>
           </div>
           <div className="flex items-end justify-between gap-3">
-            <span className="rounded-full px-[clamp(0.65rem,4cqw,1rem)] py-[clamp(0.35rem,2cqw,0.5rem)] text-[clamp(0.54rem,3.4cqw,0.86rem)] font-black uppercase text-slate-950" style={{ backgroundColor: brandKit.accentColor }}>
+            <AutoFitCampaignText className="max-w-[72%] rounded-full px-[clamp(0.65rem,4cqw,1rem)] py-[clamp(0.35rem,2cqw,0.5rem)] text-[clamp(0.54rem,3.4cqw,0.86rem)] font-black uppercase text-slate-950" maxLines={1} minimumSize={1} singleLine style={{ backgroundColor: brandKit.accentColor }}>
               {format.cta}
-            </span>
+            </AutoFitCampaignText>
             <span className="text-[clamp(0.45rem,2.6cqw,0.72rem)] font-semibold uppercase tracking-[0.12em] text-white/55">
               {format.width}x{format.height}
             </span>
@@ -255,24 +316,28 @@ function CampaignArtwork({ format, brandKit, brandFont, imageSrc, preview = fals
             <span className="h-3 w-16 rounded-full" style={{ backgroundColor: brandKit.accentColor }} />
             <p className="text-[28px] font-semibold uppercase tracking-[0.18em] text-white/82">{format.eyebrow}</p>
           </div>
-          <h4
+          <AutoFitCampaignText
             className="max-w-[980px] text-balance font-black uppercase leading-[0.88] tracking-normal"
+            maxLines={2}
+            minimumSize={1}
             style={{ fontSize: isWide ? 90 : format.strategy === 'vertical' || format.strategy === 'poster' ? 118 : 96 }}
           >
             {format.headline}
-          </h4>
-          <p
+          </AutoFitCampaignText>
+          <AutoFitCampaignText
             className="mt-[5%] max-w-[860px] text-pretty font-medium leading-[1.32] text-white/82"
+            maxLines={3}
+            minimumSize={1}
             style={{ fontSize: isWide ? 34 : 38 }}
           >
             {format.details}
-          </p>
+          </AutoFitCampaignText>
         </div>
 
         <div className={`${isWide ? 'min-w-[260px] max-w-[34%]' : 'w-full'} flex ${isWide ? 'items-end' : 'items-start'} justify-between gap-8`}>
-          <div className="rounded-full px-10 py-6 text-[32px] font-black uppercase text-slate-950" style={{ backgroundColor: brandKit.accentColor }}>
+          <AutoFitCampaignText className="max-w-full rounded-full px-10 py-6 text-[32px] font-black uppercase text-slate-950" maxLines={1} minimumSize={1} singleLine style={{ backgroundColor: brandKit.accentColor }}>
             {format.cta}
-          </div>
+          </AutoFitCampaignText>
           <div className="text-right text-[24px] font-semibold uppercase tracking-[0.2em] text-white/60">
             {format.width}x{format.height}
           </div>
@@ -298,18 +363,15 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
 
   const campaign = useMemo(() => CAMPAIGN_FORMATS.map((format) => {
     const version = regeneratedFormats[format.id] ?? 0;
-    const isCompact = ['instagram-story', 'facebook-banner', 'email-header', 'event-ticket'].includes(format.id);
-    const headlineLimit = format.strategy === 'banner' || format.strategy === 'header' ? 4 : format.strategy === 'ticket' ? 3 : 5;
-    const detailLimit = isCompact ? 82 : format.strategy === 'poster' ? 180 : 125;
-    const cta = clampWords(data.cta || 'Book Now', format.strategy === 'ticket' ? 2 : 3);
+    const cta = normalizeCampaignText(data.cta || 'Book Now');
     const headline = version % 2 === 0
-      ? clampWords(data.headline || 'Campaign Launch', headlineLimit)
-      : clampWords(`${data.headline || 'Campaign Launch'} ${cta}`, Math.min(headlineLimit + 1, 6));
+      ? normalizeCampaignText(data.headline || 'Campaign Launch')
+      : normalizeCampaignText(`${data.headline || 'Campaign Launch'} ${cta}`);
 
     return {
       ...format,
       headline,
-      details: conciseDetails(data.details || data.sourcePrompt || data.imagePrompt || 'Premium campaign creative adapted for every channel.', detailLimit),
+      details: normalizeCampaignText(data.details || data.sourcePrompt || data.imagePrompt || 'Premium campaign creative adapted for every channel.'),
       cta,
       eyebrow: format.strategy === 'ticket' ? 'ADMIT ONE' : brandName,
     };
@@ -466,7 +528,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
       {enabled && (
         <div className="campaign-stable-list mt-6 space-y-5">
           {campaign.map((format) => (
-            <article key={format.id} className="campaign-stable-card">
+            <article key={format.id} className="campaign-stable-card" data-campaign-format={format.id}>
               <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <h4 className="campaign-stable-title">{format.name}</h4>
@@ -548,9 +610,13 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
       )}
 
       {shareFormat && (
-        <div className="share-modal-layer" role="dialog" aria-modal="true" aria-labelledby="campaign-share-title">
-          <div className="share-modal-backdrop" onClick={() => setShareFormatId(null)} />
-          <div className="share-modal-card">
+        <SharePanelPortal
+          open
+          panelId="campaign-share-panel"
+          labelledBy="campaign-share-title"
+          onClose={() => setShareFormatId(null)}
+          onLoadFailure={setToastMessage}
+        >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="share-modal-badge">Share format</span>
@@ -678,8 +744,7 @@ export default function CampaignGenerator({ data, brandKit }: Props) {
             {toastMessage && (
               <div className="share-copy-toast" role="status" aria-live="polite">{toastMessage}</div>
             )}
-          </div>
-        </div>
+        </SharePanelPortal>
       )}
 
       <div className="pointer-events-none fixed left-[-20000px] top-0" aria-hidden="true">

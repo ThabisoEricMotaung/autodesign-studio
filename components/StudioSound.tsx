@@ -66,7 +66,7 @@ function savePrefs(p: Prefs): void {
   try { savePreferences(STORAGE_KEY, p); } catch { /* storage unavailable */ }
 }
 
-export default function StudioSound({ eventType }: { eventType?: string | null }) {
+export default function StudioSound({ eventType, placement = 'nav', sidebarExpanded = true }: { eventType?: string | null; placement?: 'nav' | 'sidebar'; sidebarExpanded?: boolean }) {
   const [mounted,        setMounted]        = useState(false);
   const [prefs,          setPrefs]          = useState<Prefs>({ ...DEFAULT_PREFS });
   const [panelOpen,      setPanelOpen]      = useState(false);
@@ -181,7 +181,7 @@ export default function StudioSound({ eventType }: { eventType?: string | null }
   const controlsDisabled = !prefs.enabled;
 
   return (
-    <div ref={panelRef} className="studio-sound-root">
+    <div ref={panelRef} className={placement === 'sidebar' ? 'studio-sound-root studio-sound-root--sidebar' : 'studio-sound-root'}>
       {continuePrompt && currentMood && prefs.enabled && (
         <div className="studio-sound-continue" role="alertdialog" aria-label="Continue Studio Sound?">
           <span className="studio-sound-continue-emoji" aria-hidden="true">{currentMood.emoji}</span>
@@ -316,6 +316,8 @@ export default function StudioSound({ eventType }: { eventType?: string | null }
             !prefs.enabled                  && 'studio-sound-trigger-off',
             prefs.enabled && isPlaying      && 'studio-sound-trigger-on',
             panelOpen                       && 'studio-sound-trigger-open',
+            placement === 'sidebar' && sidebarExpanded  && 'studio-sound-trigger--sidebar-expanded',
+            placement === 'sidebar' && !sidebarExpanded && 'studio-sound-trigger--icon-only',
           ].filter(Boolean).join(' ')}
           onClick={() => {
             setPanelOpen((v) => !v);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Send, X } from 'lucide-react';
 
 type HelperMessage = {
@@ -59,10 +59,17 @@ export default function HelpAssistant() {
     setInput('');
   };
 
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
   return (
     <div className="help-assistant-root" aria-live="polite">
       {open && (
-        <section className="help-assistant-panel" aria-label="Design Helper">
+        <section className="help-assistant-panel help-assistant-panel--flex" aria-label="Design Helper">
+          {/* Fixed header */}
+          <div className="help-assistant-header">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200">Design Helper</p>
@@ -80,17 +87,22 @@ export default function HelpAssistant() {
               </button>
             ))}
           </div>
+          </div>{/* end fixed header */}
 
-          <div className="mt-4 max-h-72 space-y-3 overflow-y-auto pr-1 custom-scrollbar">
+          {/* Scrollable messages */}
+          <div className="help-assistant-messages custom-scrollbar">
             {messages.map((message, index) => (
               <div key={`${message.role}-${index}`} className={message.role === 'user' ? 'help-assistant-user' : 'help-assistant-helper'}>
                 {message.text}
               </div>
             ))}
+            <div ref={messagesEndRef} aria-hidden />
           </div>
 
+          {/* Fixed footer */}
+          <div className="help-assistant-footer">
           <form
-            className="mt-4 flex gap-2"
+            className="flex gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               sendQuestion();
@@ -106,6 +118,7 @@ export default function HelpAssistant() {
               <Send className="h-4 w-4" />
             </button>
           </form>
+          </div>{/* end fixed footer */}
         </section>
       )}
 

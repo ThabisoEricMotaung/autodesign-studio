@@ -283,11 +283,36 @@ async function run() {
   await clickText(sessionId, 'Open blank canvas');
   await waitFor(sessionId, "document.body.innerText.includes('Flyer Editor')", 'Flyer editor did not open.');
   await waitFor(sessionId, "[...document.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Share')", 'Editor action row did not finish loading.');
+  await waitFor(sessionId, "document.querySelector('.export-preview-thumbnail')?.dataset.exportPreviewState !== 'loading'", 'Export preview thumbnail did not settle.');
+  assert(await evaluate("Boolean(document.querySelector('.export-preview-thumbnail img, .export-preview-thumbnail p'))", sessionId), 'Export preview thumbnail has no rendered image or fallback.');
+  assert(await evaluate("[...document.querySelectorAll('[data-tour=\"export-tools\"] button')].filter((button) => button.textContent.includes('Download')).every((button) => !button.disabled)", sessionId), 'Flyer export controls are disabled after preview recovery.');
+  assert(await evaluate("document.querySelector('#flyerRef')?.dataset.textSafe === 'true'", sessionId), 'Flyer typography safety system did not settle.');
 
-  await clickText(sessionId, 'Share');
-  await waitFor(sessionId, "document.querySelector('[role=\"dialog\"]') !== null", 'Share modal did not open.');
-  await capture(sessionId, 'share-modal-mobile-390');
-  await clickSelector(sessionId, '.share-modal-close');
+  for (const [label, width, height] of [['desktop', 1280, 900], ['tablet', 768, 1024], ['mobile', 390, 844]]) {
+    await setViewport(sessionId, width, height);
+    await clickText(sessionId, 'Share');
+    await waitFor(sessionId, "document.querySelector('[data-share-panel=\"editor-share-panel\"] .share-modal-card') !== null", `Share panel did not open on ${label}.`);
+    const sharePanelState = await evaluate(`(() => {
+      const layer = document.querySelector('[data-share-panel="editor-share-panel"]');
+      const card = layer?.querySelector('.share-modal-card');
+      if (!layer || !card) return null;
+      const rect = card.getBoundingClientRect();
+      return {
+        parentIsBody: layer.parentElement === document.body,
+        fitsViewport: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight,
+        zIndex: Number(getComputedStyle(layer).zIndex),
+        bodyLocked: document.body.classList.contains('share-panel-open'),
+      };
+    })()`, sessionId);
+    assert(sharePanelState?.parentIsBody, `Share panel is not portaled to body on ${label}.`);
+    assert(sharePanelState?.fitsViewport, `Share panel is outside the ${label} viewport.`);
+    assert(sharePanelState?.zIndex >= 1000, `Share panel z-index is too low on ${label}: ${sharePanelState?.zIndex}.`);
+    assert(sharePanelState?.bodyLocked, `Share panel did not lock background scroll on ${label}.`);
+    await capture(sessionId, `share-modal-${label}-${width}`);
+    await clickSelector(sessionId, '.share-modal-close');
+    await waitFor(sessionId, "!document.querySelector('.share-modal-layer') && !document.body.classList.contains('share-panel-open')", `Share overlay was not cleaned up on ${label}.`);
+  }
+  await setViewport(sessionId, 390, 844);
 
   await waitFor(sessionId, "document.querySelector('[data-campaign-set-toggle]') !== null", 'Campaign set control did not load.');
   await clickSelector(sessionId, '[data-campaign-set-toggle]');
@@ -302,9 +327,43 @@ async function run() {
   })`, sessionId);
   await waitFor(sessionId, "document.querySelectorAll('.campaign-stable-card').length > 0", `Campaign set did not expand. ${campaignState}`);
   assert(await evaluate("document.querySelectorAll('.campaign-stable-card').length >= 6", sessionId), 'Campaign set formats are missing.');
+  assert(await evaluate(`['main-flyer', 'facebook-banner', 'event-ticket', 'instagram-post'].every((format) =>
+    document.querySelector(\`[data-campaign-format="\${format}"] .campaign-stable-artwork\`)
+  )`, sessionId), 'Flyer, banner, ticket, or social post campaign thumbnail is missing.');
+  const campaignTextSafety = await evaluate(`JSON.stringify(['main-flyer', 'facebook-banner', 'event-ticket', 'instagram-post'].map((format) => {
+    const card = document.querySelector(\`[data-campaign-format="\${format}"]\`);
+    const texts = [...card.querySelectorAll('.campaign-safe-text')];
+    return {
+      format,
+      count: texts.length,
+      safe: texts.map((text) => text.dataset.textSafe),
+      overflow: texts.map((text) => getComputedStyle(text).overflow),
+      lines: texts.map((text) => text.dataset.maxLines),
+      whiteSpace: texts.map((text) => getComputedStyle(text).whiteSpace),
+    };
+  }))`, sessionId);
+  assert(JSON.parse(campaignTextSafety).every((format) =>
+    format.count === 3
+      && format.safe.every((value) => value === 'true')
+      && format.overflow.every((value) => value !== 'hidden')
+      && format.lines.join(',') === '2,3,1'
+      && format.whiteSpace[2] === 'nowrap'
+  ), `Campaign typography safety rules are missing or clipping text. ${campaignTextSafety}`);
+  assert(await evaluate("[...document.querySelectorAll('.campaign-stable-card button')].filter((button) => button.textContent.includes('Download')).every((button) => !button.disabled)", sessionId), 'Campaign format export is blocked by preview rendering.');
+  assert(await evaluate("[...document.querySelectorAll('button')].some((button) => button.textContent.includes('Download package') && !button.disabled)", sessionId), 'Campaign set package export is unavailable.');
   await evaluate("document.querySelector('.campaign-stable-card')?.scrollIntoView({ block: 'center' })", sessionId);
   await delay(250);
   await capture(sessionId, 'campaign-set-mobile-390');
+  assert(await evaluate(`(() => {
+    const button = [...document.querySelectorAll('.campaign-stable-card button')].find((candidate) => candidate.textContent.trim() === 'Share');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`, sessionId), 'Campaign format Share button is missing.');
+  await waitFor(sessionId, "document.querySelector('[data-share-panel=\"campaign-share-panel\"] .share-modal-card') !== null", 'Campaign format Share panel did not open.');
+  assert(await evaluate("document.querySelector('[data-share-panel=\"campaign-share-panel\"]')?.parentElement === document.body", sessionId), 'Campaign format Share panel is not portaled to body.');
+  await clickSelector(sessionId, '.share-modal-close');
+  await waitFor(sessionId, "!document.querySelector('.share-modal-layer') && !document.body.classList.contains('share-panel-open')", 'Campaign format Share overlay was not cleaned up.');
 
   await evaluate(`localStorage.setItem('autodesign-theme-mode', 'light')`, sessionId);
   await navigate(sessionId, '/dashboard');
@@ -350,6 +409,82 @@ async function run() {
     bodyHasProject: document.documentElement.textContent.includes('RC Persisted Project')
   })`, sessionId);
   await waitFor(sessionId, "document.documentElement.textContent.includes('RC Persisted Project')", `Saved project did not persist after refresh. ${projectStorage}`);
+  await waitFor(sessionId, "document.querySelector('.project-card.spc') !== null", 'Saved project card did not render.');
+  const savedProjectCard = await evaluate(`(() => {
+    const card = document.querySelector('.project-card.spc');
+    const visibleButtons = [...card.querySelectorAll('button')]
+      .filter((button) => button.offsetParent !== null)
+      .map((button) => button.textContent.trim() || button.getAttribute('aria-label'));
+    return {
+      visibleButtons,
+      footerButtons: [...card.querySelectorAll('.spc-footer button')].map((button) => button.textContent.trim()),
+      hasMore: Boolean(card.querySelector('.spc-more-btn[aria-label="More actions"]')),
+      hasHorizontalScroll: card.scrollWidth > card.clientWidth + 1,
+    };
+  })()`, sessionId);
+  assert(JSON.stringify(savedProjectCard.footerButtons) === JSON.stringify(['Open', 'Share']), `Saved project footer actions are incorrect: ${JSON.stringify(savedProjectCard)}.`);
+  assert(savedProjectCard.hasMore, `Saved project More action is missing: ${JSON.stringify(savedProjectCard)}.`);
+  assert(!savedProjectCard.visibleButtons.some((label) => ['Rename', 'Duplicate', 'Delete', 'Dupe'].includes(label)), `Saved project exposes overflow actions on the card: ${JSON.stringify(savedProjectCard)}.`);
+  assert(!savedProjectCard.hasHorizontalScroll, `Saved project card scrolls horizontally: ${JSON.stringify(savedProjectCard)}.`);
+  await evaluate("document.querySelector('.project-card.spc .spc-more-btn').click()", sessionId);
+  await waitFor(sessionId, "document.querySelector('.project-card.spc .card-more-menu') !== null", 'Saved project More menu did not open.');
+  const savedProjectMenu = await evaluate(`(() => {
+    const menu = document.querySelector('.project-card.spc .card-more-menu');
+    return {
+      actions: [...menu.querySelectorAll('[role="menuitem"]')].map((button) => button.textContent.trim()),
+      dangerAction: menu.querySelector('.card-more-item--danger')?.textContent.trim(),
+    };
+  })()`, sessionId);
+  assert(JSON.stringify(savedProjectMenu.actions) === JSON.stringify(['Rename', 'Duplicate', 'Delete']), `Saved project More menu actions are incorrect: ${JSON.stringify(savedProjectMenu)}.`);
+  assert(savedProjectMenu.dangerAction === 'Delete', `Saved project Delete action is not danger-styled: ${JSON.stringify(savedProjectMenu)}.`);
+  await evaluate("document.querySelector('.project-card.spc .spc-more-btn').click()", sessionId);
+  for (const [label, width, height] of [['desktop', 1280, 900], ['tablet', 768, 1024], ['mobile', 390, 844]]) {
+    await setViewport(sessionId, width, height);
+    const savedProjectResponsiveState = await evaluate(`(() => {
+      const card = document.querySelector('.project-card.spc');
+      return {
+        visibleButtons: [...card.querySelectorAll('button')]
+          .filter((button) => button.offsetParent !== null)
+          .map((button) => button.textContent.trim() || button.getAttribute('aria-label')),
+        footerButtons: [...card.querySelectorAll('.spc-footer button')].map((button) => button.textContent.trim()),
+        hasHorizontalScroll: card.scrollWidth > card.clientWidth + 1,
+      };
+    })()`, sessionId);
+    assert(JSON.stringify(savedProjectResponsiveState.footerButtons) === JSON.stringify(['Open', 'Share']), `Saved project footer actions are incorrect at ${label} width: ${JSON.stringify(savedProjectResponsiveState)}.`);
+    assert(!savedProjectResponsiveState.visibleButtons.some((action) => ['Rename', 'Duplicate', 'Delete', 'Dupe'].includes(action)), `Saved project exposes overflow actions at ${label} width: ${JSON.stringify(savedProjectResponsiveState)}.`);
+    assert(!savedProjectResponsiveState.hasHorizontalScroll, `Saved project card scrolls horizontally at ${label} width: ${JSON.stringify(savedProjectResponsiveState)}.`);
+  }
+  await setViewport(sessionId, 1280, 900);
+  await clickText(sessionId, 'Overview');
+  await waitFor(sessionId, "document.body.innerText.toLowerCase().includes('opportunity radar')", 'Opportunity Radar did not render visibly.');
+  await waitFor(sessionId, "document.querySelector('[data-campaign-health-score]') !== null", 'Campaign health score did not render.');
+  await setViewport(sessionId, 390, 844);
+  assert(await evaluate("document.body.innerText.toLowerCase().includes('opportunity radar')", sessionId), 'Opportunity Radar did not render.');
+  assert(await evaluate("document.body.innerText.toLowerCase().includes('completion meter')", sessionId), 'Completion meter did not render.');
+  assert(await evaluate("document.body.innerText.toLowerCase().includes('improvement suggestions')", sessionId), 'Improvement suggestions did not render.');
+  const initialCampaignHealth = await evaluate("Number(document.querySelector('[data-campaign-health-score]').dataset.campaignHealthScore)", sessionId);
+  await evaluate(`(() => {
+    localStorage.setItem('ads_brand_dna_rc-tester@example.com', JSON.stringify({ id: 'rc-brand-dna', confidence: 100 }));
+    localStorage.setItem('autodesign-content-calendar:rc-tester@example.com', JSON.stringify({
+      phase: 'calendar',
+      calendarData: { items: [{ id: 'rc-scheduled', status: 'planned' }] },
+      selectedItemId: null,
+      view: 'weekly'
+    }));
+    localStorage.setItem('autodesign-public-shares', JSON.stringify({
+      'rc-persisted': {
+        id: 'rc-persisted',
+        visibility: 'public',
+        title: 'RC Persisted Project',
+        caption: 'Persisted project',
+        sourceType: 'project',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }
+    }));
+  })()`, sessionId);
+  await waitFor(sessionId, `Number(document.querySelector('[data-campaign-health-score]').dataset.campaignHealthScore) > ${initialCampaignHealth}`, 'Campaign health score did not update dynamically.');
+  assert(!await evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth', sessionId), 'Opportunity Radar overflows horizontally on mobile.');
 
   assert(browserErrors.length === 0, `Browser console errors detected before generation validation: ${JSON.stringify(browserErrors)}`);
   const validationErrorStart = browserErrors.length;
@@ -372,10 +507,15 @@ async function run() {
       'Studio Sound header overlap',
       'walkthrough mobile readability',
       'Design Studio open',
-      'share modal open',
-      'campaign set expanded',
+      'export preview recovery',
+      'share panels responsive and cleaned up',
+      'campaign format share panel open',
+      'campaign set thumbnails and exports',
+      'campaign text safety rules',
       'light and dark theme restore',
       'saved project refresh persistence',
+      'saved project card action layout desktop/tablet/mobile',
+      'opportunity radar mobile layout and dynamic score',
       'generation validation error',
     ],
     browserErrors: browserErrors.slice(0, validationErrorStart),
