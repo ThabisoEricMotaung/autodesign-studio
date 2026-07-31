@@ -4,11 +4,10 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   signIn as authSignIn,
-  signUp as authSignUp,
   requestPasswordReset,
 } from "@/lib/auth";
 
-type View = "signin" | "signup" | "forgot" | "reset-sent";
+type View = "signin" | "forgot" | "reset-sent";
 
 const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
@@ -76,14 +75,9 @@ export default function SignIn() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
-  const [signupName, setSignupName] = useState("");
-  const [signupEmail, setSignupEmail] = useState("");
-  const [signupPw, setSignupPw] = useState("");
-  const [signupConfirm, setSignupConfirm] = useState("");
-  const [showSignupPw, setShowSignupPw] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [, setErrors] = useState<Record<string, string>>({});
   const [authError, setAuthError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSignIn = async (e: FormEvent) => {
     e.preventDefault();
@@ -93,38 +87,31 @@ export default function SignIn() {
     if (!password)            errs.password = "Password is required.";
     if (Object.keys(errs).length) { setErrors(errs); return; }
     try {
+      setSubmitting(true);
       await authSignIn(email, password);
-      router.push("/dashboard");
+      router.replace("/dashboard");
+      router.refresh();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Sign in failed. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
   const handleResetRequest = async (e: FormEvent) => {
     e.preventDefault();
-    await requestPasswordReset(resetEmail);
-    setView("reset-sent");
-  };
-  const clearError = (k: string) => setErrors((prev) => ({ ...prev, [k]: "" }));
-  const handleSignUp = async (e: FormEvent) => {
-    e.preventDefault();
-    setAuthError("");
-    const errs: Record<string, string> = {};
-    if (!signupName.trim())         errs.name     = "Full name is required.";
-    if (!isValidEmail(signupEmail)) errs.email    = "Please enter a valid email address.";
-    if (signupPw.length < 8)        errs.password = "Password must be at least 8 characters.";
-    if (signupPw !== signupConfirm) errs.confirm  = "Passwords do not match.";
-    if (Object.keys(errs).length) { setErrors(errs); return; }
     try {
-      await authSignUp(signupName.trim(), signupEmail, signupPw);
-      router.push("/dashboard");
+      setSubmitting(true);
+      await requestPasswordReset(resetEmail);
+      setView("reset-sent");
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : "Account creation failed. Please try again.");
+      setAuthError(err instanceof Error ? err.message : "Could not send the reset email.");
+    } finally {
+      setSubmitting(false);
     }
   };
   const goTo = (v: View) => { setErrors({}); setAuthError(""); setView(v); };
 
   const inputCls    = "w-full rounded-3xl border border-white/15 bg-white/10 px-4 py-3 text-white placeholder:text-slate-400 outline-none transition focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-300/20";
-  const inputErrCls = "w-full rounded-3xl border border-rose-400/60 bg-white/10 px-4 py-3 text-white placeholder:text-slate-400 outline-none transition focus:border-rose-400/80 focus:ring-2 focus:ring-rose-400/20";
   const btnCls      = "w-full rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 px-5 py-3 text-base font-semibold text-white shadow-[0_22px_60px_rgba(56,189,248,0.22)] transition hover:scale-[1.01] active:scale-[0.99]";
 
   const backArrow = (
@@ -163,46 +150,8 @@ export default function SignIn() {
                     Forgot password?
                   </button>
                 </div>
-                <button type="submit" className={btnCls}>Sign in</button>
+                <button type="submit" disabled={submitting} className={btnCls}>{submitting ? "Signing in…" : "Sign in"}</button>
               </form>
-              <p className="mt-6 text-center text-sm text-slate-400">
-                Don&apos;t have an account?{" "}
-                <button type="button" onClick={() => goTo("signup")} className="font-medium text-cyan-300 hover:text-cyan-200 transition-colors underline-offset-4 hover:underline">
-                  Create your studio
-                </button>
-              </p>
-            </div>
-          )}
-
-          {view === "signup" && (
-            <div className="auth-view">
-              <div className="mb-7 text-center">
-                <p className="text-sm uppercase tracking-[0.3em] text-violet-300/80">New account</p>
-                <h1 className="mt-4 text-3xl font-semibold text-white">Create your studio</h1>
-                <p className="mt-3 text-sm leading-6 text-slate-300">Your premium design workspace, starting now.</p>
-              </div>
-              {authError && (
-                <div className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-300">{authError}</div>
-              )}
-              <form onSubmit={handleSignUp} className="space-y-4" noValidate>
-                <div>
-                  <label htmlFor="su-name" className="block text-sm font-medium text-slate-200 mb-2">Full name</label>
-                  <input id="su-name" type="text" value={signupName} onChange={(e) => { setSignupName(e.target.value); clearError("name"); }} placeholder="Alex Johnson" autoFocus className={errors.name ? inputErrCls : inputCls} />
-                  {errors.name && <p className="mt-1.5 text-xs text-rose-400">{errors.name}</p>}
-                </div>
-                <div>
-                  <label htmlFor="su-email" className="block text-sm font-medium text-slate-200 mb-2">Email</label>
-                  <input id="su-email" type="email" value={signupEmail} onChange={(e) => { setSignupEmail(e.target.value); clearError("email"); }} placeholder="you@example.com" className={errors.email ? inputErrCls : inputCls} />
-                  {errors.email && <p className="mt-1.5 text-xs text-rose-400">{errors.email}</p>}
-                </div>
-                <PasswordInput id="su-password" label="Password" value={signupPw} onChange={(v) => { setSignupPw(v); clearError("password"); clearError("confirm"); }} show={showSignupPw} onToggle={() => setShowSignupPw((v) => !v)} error={errors.password} hint="At least 8 characters" />
-                <PasswordInput id="su-confirm" label="Confirm password" value={signupConfirm} placeholder="Re-enter your password" onChange={(v) => { setSignupConfirm(v); clearError("confirm"); }} show={showConfirm} onToggle={() => setShowConfirm((v) => !v)} error={errors.confirm} />
-                <div className="pt-1"><button type="submit" className={btnCls}>Create account</button></div>
-              </form>
-              <p className="mt-6 text-center text-sm text-slate-400">
-                Already have an account?{" "}
-                <button type="button" onClick={() => goTo("signin")} className="font-medium text-cyan-300 hover:text-cyan-200 transition-colors underline-offset-4 hover:underline">Sign in</button>
-              </p>
             </div>
           )}
 
@@ -223,7 +172,7 @@ export default function SignIn() {
                   <label htmlFor="fp-email" className="block text-sm font-medium text-slate-200 mb-2">Email address</label>
                   <input id="fp-email" type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} placeholder="you@example.com" autoFocus className={inputCls} required />
                 </div>
-                <button type="submit" className={btnCls}>Send reset link</button>
+                <button type="submit" disabled={submitting} className={btnCls}>{submitting ? "Sending…" : "Send reset link"}</button>
               </form>
               <button type="button" onClick={() => goTo("signin")} className="mt-6 flex w-full items-center justify-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors">
                 {backArrow} Back to sign in
@@ -239,11 +188,10 @@ export default function SignIn() {
                 </svg>
               </div>
               <p className="text-sm uppercase tracking-[0.3em] text-cyan-300/80">Check your inbox</p>
-              <h1 className="mt-4 text-2xl font-semibold text-white">Link sent</h1>
+              <h1 className="mt-4 text-2xl font-semibold text-white">Check your email</h1>
               <p className="mt-4 text-sm leading-7 text-slate-300">
                 If an account exists for{" "}<span className="font-medium text-white">{resetEmail}</span>, a password reset link has been sent. Check your spam folder if you don&apos;t see it within a few minutes.
               </p>
-              <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-300/80">Demo mode &ndash; no email was actually sent. Connect an auth provider to enable real password resets.</p>
               <button type="button" onClick={() => goTo("signin")} className="mt-8 flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors">
                 {backArrow} Back to sign in
               </button>

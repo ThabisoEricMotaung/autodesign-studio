@@ -11,9 +11,9 @@ export default function Home() {
 
   useEffect(() => {
     // Check if user is logged in
-    if (isAuthenticated()) {
-      router.push('/dashboard');
-    }
+    void isAuthenticated().then((authenticated) => {
+      if (authenticated) router.push('/dashboard');
+    });
   }, [router]);
 
   const handleOrbitMove = (event: MouseEvent<HTMLDivElement>) => {
