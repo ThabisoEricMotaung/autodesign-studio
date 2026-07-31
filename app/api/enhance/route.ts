@@ -7,6 +7,9 @@ import {
   openAIJsonError,
   validateOpenAIConfig,
 } from '@/lib/openaiServer';
+import { requireUser } from '@/lib/supabase/server';
+import { brandFactsPromptContext, evaluateBrandGuardrails, type GenerationEvidence } from '@/lib/brandGuardrails';
+import { blockedGenerationResponse, loadBrandFacts } from '@/lib/brandFactsServer';
 
 type EnhanceAction = 'improve-text' | 'headline' | 'cta' | 'background' | 'variations';
 type TextVariation = {
@@ -59,10 +62,8 @@ const generateImageUrl = async (openai: OpenAI, imagePrompt: string) => {
 
 export async function POST(request: NextRequest) {
   try {
-    const openAIConfig = validateOpenAIConfig('/api/enhance');
-    if (!openAIConfig.ok) return openAIConfig.response;
-    const { client: openai } = openAIConfig;
-
+    const { supabase, user } = await requireUser();
+    if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     if (!validateSameOrigin(request)) {
       return jsonError('Request origin is not allowed.', 403);
     }
@@ -93,6 +94,21 @@ export async function POST(request: NextRequest) {
       secondaryColor: sanitizeText(body?.brandKit?.secondaryColor, 16),
       accentColor: sanitizeText(body?.brandKit?.accentColor, 16),
     };
+    const brandFacts = await loadBrandFacts(supabase, body?.brandKit?.id);
+    const evidence = body?.evidence && typeof body.evidence === 'object'
+      ? body.evidence as GenerationEvidence
+      : undefined;
+    const guardrailWarnings = evaluateBrandGuardrails(
+      [context.headline, context.details, context.cta, context.sourcePrompt].join('\n'),
+      brandFacts,
+      evidence,
+    );
+    if (brandFacts && guardrailWarnings.length > 0) {
+      return NextResponse.json(blockedGenerationResponse(brandFacts.version, guardrailWarnings), { status: 422 });
+    }
+    const openAIConfig = validateOpenAIConfig('/api/enhance');
+    if (!openAIConfig.ok) return openAIConfig.response;
+    const { client: openai } = openAIConfig;
 
     const actionInstructions: Record<EnhanceAction, string> = {
       'improve-text': 'Improve all editable text while preserving the intent. Return JSON: { "headline": "string", "details": "string", "cta": "string" }.',
@@ -107,6 +123,7 @@ export async function POST(request: NextRequest) {
       'Use the available text, brand colors, and the fact that an imported image exists as design context.',
       'Do not say you edited the uploaded image. Suggestions must be safe to preview before applying.',
       actionInstructions[action],
+      brandFactsPromptContext(brandFacts),
     ].join(' ');
 
     const textResponse = await openai.chat.completions.create({

@@ -35,6 +35,7 @@ export type TemplateCategory =
   | 'nightlife'
   | 'small-business'
   | 'corporate'
+  | 'public-sector-procurement'
   | 'kasi-business'
   | 'product-launches';
 
@@ -71,6 +72,8 @@ export interface DesignTemplate {
   previewIcon?: string;
   /** Creative pack this template belongs to */
   packId?: string;
+  /** Evidence-aware starting copy for factual content */
+  captionScaffold?: string;
 }
 
 export interface CreativePack {
@@ -115,6 +118,7 @@ export const TEMPLATE_CATEGORIES: Record<TemplateCategory, { label: string; icon
   nightlife:        { label: 'Nightlife',        icon: '🌙', color: 'from-slate-700/30 to-purple-900/30' },
   'small-business': { label: 'Small Business',  icon: '🛍️', color: 'from-amber-500/20 to-yellow-500/20' },
   corporate:        { label: 'Corporate',        icon: '💼', color: 'from-slate-500/20 to-blue-600/20' },
+  'public-sector-procurement': { label: 'Public Sector / Procurement', icon: '📋', color: 'from-teal-500/20 to-slate-700/20' },
   'kasi-business':  { label: 'Kasi Business',   icon: '🏘️', color: 'from-green-500/20 to-emerald-500/20' },
   'product-launches': { label: 'Product Launches', icon: '🚀', color: 'from-indigo-500/20 to-violet-500/20' },
 };
@@ -718,6 +722,90 @@ export const TEMPLATES: DesignTemplate[] = [
     previewIcon: '💎',
     packId: undefined,
   },
+  {
+    id: 'procurement-weekly-pulse',
+    name: 'Weekly Opportunity Pulse',
+    category: 'public-sector-procurement',
+    tier: 'free',
+    format: 'social',
+    additionalFormats: ['banner', 'story'],
+    styleTags: ['Corporate', 'Data-led', 'Editorial'],
+    mood: 'Premium Corporate',
+    visualStyle: 'Minimal data editorial',
+    colorTheme: 'Ivory + Navy + Teal + Gold',
+    eventType: 'Opportunity Insights',
+    targetAudience: 'South African suppliers and procurement professionals',
+    headline: 'Weekly Opportunity Pulse',
+    cta: 'View Sources',
+    briefDescription: 'As of [AS_OF_DATE]: [TOTAL_ACTIVE] active public opportunities. Province distribution: [PROVINCE_BREAKDOWN]. Broad categories: [CATEGORY_BREAKDOWN]. [NEXT_7_DAYS_COUNT] close in the next 7 days. Evidence: [SOURCE_OR_EXTRACT_REF].',
+    captionScaffold: 'Weekly Opportunity Pulse — as of [AS_OF_DATE]. [TOTAL_ACTIVE] active opportunities in the frozen extract; [NEXT_7_DAYS_COUNT] close in the next 7 days. Province: [PROVINCE_BREAKDOWN]. Broad category: [CATEGORY_BREAKDOWN]. Source/evidence: [SOURCE_OR_EXTRACT_REF]. Figures reflect the frozen extract as of the stated time; categories reflect AiForm’s broad classification. [HUMAN_APPROVAL_REF]',
+    previewGradient: 'linear-gradient(135deg, #FFF8EA 0%, #f4efe3 64%, #dceee8 100%)',
+    previewIcon: '📊',
+    packId: 'pack-public-procurement-insights',
+  },
+  {
+    id: 'procurement-deadline-monitor',
+    name: 'Deadline Monitor',
+    category: 'public-sector-procurement',
+    tier: 'free',
+    format: 'social',
+    additionalFormats: ['banner', 'story'],
+    styleTags: ['Corporate', 'Data-led', 'Minimal'],
+    mood: 'Premium Corporate',
+    visualStyle: 'Minimal data editorial',
+    colorTheme: 'Ivory + Navy + Teal + Gold',
+    eventType: 'Deadline Insights',
+    targetAudience: 'South African suppliers and procurement professionals',
+    headline: 'Deadline Window Monitor',
+    cta: 'Check Deadlines',
+    briefDescription: 'Time remaining when surfaced by AiForm, as of [AS_OF_DATE]: [WINDOW_0_7] opportunities at 0–7 days, [WINDOW_8_14] at 8–14 days, [WINDOW_15_PLUS] at 15+ days. Evidence: [SOURCE_OR_EXTRACT_REF].',
+    captionScaffold: 'Deadline Window Monitor — as of [AS_OF_DATE]. Time remaining when surfaced by AiForm: 0–7 days [WINDOW_0_7]; 8–14 days [WINDOW_8_14]; 15+ days [WINDOW_15_PLUS]. Source/evidence: [SOURCE_OR_EXTRACT_REF]. Figures reflect the frozen extract as of the stated time. [HUMAN_APPROVAL_REF]',
+    previewGradient: 'linear-gradient(135deg, #FFF8EA 0%, #eaf3ef 55%, #1D9E75 145%)',
+    previewIcon: '⏳',
+    packId: 'pack-public-procurement-insights',
+  },
+  {
+    id: 'procurement-explainer',
+    name: 'Procurement Explainer',
+    category: 'public-sector-procurement',
+    tier: 'free',
+    format: 'social',
+    additionalFormats: ['banner', 'story'],
+    styleTags: ['Corporate', 'Educational', 'Editorial'],
+    mood: 'Premium Corporate',
+    visualStyle: 'Minimal editorial explainer',
+    colorTheme: 'Ivory + Navy + Teal + Gold',
+    eventType: 'Procurement Education',
+    targetAudience: 'South African suppliers',
+    headline: '[TOPIC] Explained',
+    cta: 'Open Source',
+    briefDescription: '[TOPIC_HEADLINE]. Concise explanation: [FACTUAL_EXPLANATION]. Original source: [ORIGINAL_SOURCE_URL]. Evidence checked on [AS_OF_DATE].',
+    captionScaffold: '[TOPIC_HEADLINE]. [FACTUAL_EXPLANATION] Read the original source: [ORIGINAL_SOURCE_URL]. Evidence reviewed as of [AS_OF_DATE]. Product or policy interpretation approved by [HUMAN_APPROVAL_REF].',
+    previewGradient: 'linear-gradient(135deg, #FFF8EA 0%, #f5f0e6 58%, #C9A84C 150%)',
+    previewIcon: 'ℹ️',
+    packId: 'pack-public-procurement-insights',
+  },
+  {
+    id: 'procurement-supplier-readiness',
+    name: 'Supplier Readiness / Compliance',
+    category: 'public-sector-procurement',
+    tier: 'free',
+    format: 'social',
+    additionalFormats: ['banner', 'story'],
+    styleTags: ['Corporate', 'Checklist', 'Restrained'],
+    mood: 'Premium Corporate',
+    visualStyle: 'Minimal checklist editorial',
+    colorTheme: 'Ivory + Navy + Teal + Gold',
+    eventType: 'Supplier Readiness',
+    targetAudience: 'South African suppliers',
+    headline: 'Prepare Before You Submit',
+    cta: 'Check The Source',
+    briefDescription: 'General preparation guidance: [GUIDANCE_POINT_1], [GUIDANCE_POINT_2], [GUIDANCE_POINT_3]. Source: [GUIDANCE_SOURCE]. This does not establish eligibility, verification, compliance, or award likelihood.',
+    captionScaffold: 'Supplier readiness note: [GUIDANCE_POINT_1]; [GUIDANCE_POINT_2]; [GUIDANCE_POINT_3]. Confirm the requirements in the original notice: [GUIDANCE_SOURCE]. General preparation guidance only; it does not establish eligibility, verification, compliance, or award likelihood. Reviewed as of [AS_OF_DATE]. [HUMAN_APPROVAL_REF]',
+    previewGradient: 'linear-gradient(135deg, #FFF8EA 0%, #eef4f1 62%, #1A2535 155%)',
+    previewIcon: '✓',
+    packId: 'pack-public-procurement-insights',
+  },
 ];
 
 // ── Creative Packs ─────────────────────────────────────────────────
@@ -814,6 +902,24 @@ export const CREATIVE_PACKS: CreativePack[] = [
     captionStarter: '📣 We have exciting news to share. As we move into this new chapter, we want to thank our team, partners, and clients for making it possible. Stay tuned.',
     templateIds: ['corp-announcement', 'corp-seminar'],
   },
+  {
+    id: 'pack-public-procurement-insights',
+    name: 'Public Procurement Insights',
+    tagline: 'Factual, evidence-aware public-sector content',
+    description: 'Restrained data and explainer templates for public opportunity insights, deadline windows, supplier preparation, and original-source education.',
+    category: 'public-sector-procurement',
+    tier: 'free',
+    accentColor: '#1D9E75',
+    accentColorAlt: '#C9A84C',
+    formats: ['social', 'banner', 'story'],
+    captionStarter: 'Use the template-specific factual scaffold. Replace every bracketed field with reviewed evidence, include the as-of date, and retain the applicable disclosure before publication.',
+    templateIds: [
+      'procurement-weekly-pulse',
+      'procurement-deadline-monitor',
+      'procurement-explainer',
+      'procurement-supplier-readiness',
+    ],
+  },
 ];
 
 // ── Helpers ───────────────────────────────────────────────────────
@@ -853,9 +959,10 @@ function buildTemplatePrompt(t: DesignTemplate): string {
     `Target audience: ${t.targetAudience}.`,
     `Use headline: "${t.headline}".`,
     `CTA: "${t.cta}".`,
+    t.captionScaffold ? `Factual caption scaffold: "${t.captionScaffold}". Keep every bracketed evidence placeholder until reviewed data is supplied.` : '',
     `Style tags: ${t.styleTags.join(', ')}.`,
     'Make it premium, production-ready, and visually distinctive.',
-  ].join(' ');
+  ].filter(Boolean).join(' ');
 }
 
 /** Get all templates for a category */

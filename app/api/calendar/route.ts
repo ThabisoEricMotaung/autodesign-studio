@@ -6,6 +6,9 @@ import {
   openAIJsonError,
   validateOpenAIConfig,
 } from '@/lib/openaiServer';
+import { requireUser } from '@/lib/supabase/server';
+import { brandFactsPromptContext, evaluateBrandGuardrails, type GenerationEvidence } from '@/lib/brandGuardrails';
+import { blockedGenerationResponse, loadBrandFacts } from '@/lib/brandFactsServer';
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 4;
@@ -14,6 +17,7 @@ const MAX_DESC_LENGTH = 600;
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
 type BrandKitInput = {
+  id?: string;
   businessName?: string;
   primaryColor?: string;
   accentColor?: string;
@@ -32,6 +36,7 @@ type CalendarRequestBody = {
   startDate?: unknown;
   endDate?: unknown;
   brandKit?: unknown;
+  evidence?: unknown;
 };
 
 function addDays(dateStr: string, days: number): string {
@@ -48,9 +53,8 @@ function inclusiveDaysBetween(startDate: string, endDate: string): number {
 }
 
 export async function POST(request: NextRequest) {
-  const openAIConfig = validateOpenAIConfig('/api/calendar');
-  if (!openAIConfig.ok) return openAIConfig.response;
-
+  const { supabase, user } = await requireUser();
+  if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
   const now = Date.now();
   const rateRecord = rateLimitStore.get(ip);
@@ -83,6 +87,20 @@ export async function POST(request: NextRequest) {
   const startDateRaw = typeof body.startDate === 'string' ? body.startDate : new Date().toISOString().split('T')[0];
   const endDateRaw = typeof body.endDate === 'string' ? body.endDate : '';
   const bk = (body.brandKit && typeof body.brandKit === 'object' ? body.brandKit : {}) as BrandKitInput;
+  const brandFacts = await loadBrandFacts(supabase, bk.id);
+  const evidence = body.evidence && typeof body.evidence === 'object'
+    ? body.evidence as GenerationEvidence
+    : undefined;
+  const guardrailWarnings = evaluateBrandGuardrails(
+    [businessDescription, industry, campaignGoal].join('\n'),
+    brandFacts,
+    evidence,
+  );
+  if (brandFacts && guardrailWarnings.length > 0) {
+    return NextResponse.json(blockedGenerationResponse(brandFacts.version, guardrailWarnings), { status: 422 });
+  }
+  const openAIConfig = validateOpenAIConfig('/api/calendar');
+  if (!openAIConfig.ok) return openAIConfig.response;
 
   if (!businessDescription || businessDescription.length < 10) {
     return NextResponse.json(
@@ -111,7 +129,7 @@ export async function POST(request: NextRequest) {
     ? `\nBrand Kit: name="${bk.businessName || ''}", industry="${bk.industry || industry}", tone="${bk.tone || 'professional'}", visualStyle="${bk.visualStyle || 'modern'}", primaryColor="${bk.primaryColor || '#0891b2'}", accentColor="${bk.accentColor || '#00d9ff'}"`
     : '';
 
-  const systemPrompt = `You are an expert social media marketing strategist specialising in South African and emerging market businesses. You generate highly creative, strategically sequenced content calendars. Respond ONLY with valid JSON — no markdown, no explanation.${brandContext}`;
+  const systemPrompt = `You are an expert social media marketing strategist specialising in South African and emerging market businesses. You generate highly creative, strategically sequenced content calendars. Respond ONLY with valid JSON — no markdown, no explanation.${brandContext}${brandFactsPromptContext(brandFacts)}`;
 
   const userPrompt = `Generate a ${duration}-day content calendar (${startDate} to ${endDate}).
 

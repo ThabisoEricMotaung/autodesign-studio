@@ -1308,6 +1308,8 @@ export default function Generator({ onGenerationComplete, onImportComplete, onGe
           type,
           template: activeTemplate,
           brandKit: brandKit ? {
+            id: brandKit.id,
+            workspaceId: brandKit.workspaceId,
             businessName: brandKit.businessName,
             primaryColor: brandKit.primaryColor,
             secondaryColor: brandKit.secondaryColor,
