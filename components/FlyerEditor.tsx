@@ -9,11 +9,12 @@ import {
 } from 'lucide-react';
 import DarkDropdown from './DarkDropdown';
 import CanvasToolbar, { type CanvasTextStyle, type CanvasStyleMap, type CanvasElementType } from './CanvasToolbar';
-import { getProjects } from '@/lib/storage/localStorageAdapter';
-import { type GeneratorContext, loadProjects as loadProjectsFromStorage, persistProjects as persistProjectsToStorage, MAX_PROJECTS } from '@/lib/projects';
+import { type GeneratorContext, MAX_PROJECTS } from '@/lib/projects';
 import { getShare, setShareVisibility, shareUrl, upsertShare } from '@/lib/shareStorage';
 import { SOCIAL_PLATFORMS } from '@/components/SocialPlatformIcons';
 import SharePanelPortal from '@/components/SharePanelPortal';
+import { assetsRepository } from '@/lib/repositories/assetsRepository';
+import { projectsRepository } from '@/lib/repositories/projectsRepository';
 
 const EditorFeatureSkeleton = () => (
   <div className="lazy-feature-skeleton min-h-32 animate-pulse rounded-2xl border border-white/10 bg-white/[0.025]" role="status" aria-label="Loading editor feature" />
@@ -98,6 +99,8 @@ interface FlyerData {
 }
 
 export interface BrandKit {
+  id?: string;
+  workspaceId?: string;
   businessName: string;
   primaryColor: string;
   secondaryColor: string;
@@ -1620,10 +1623,15 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   const persistProjects = useCallback((projects: SavedProject[]) => {
     const bounded = projects.slice(0, MAX_PROJECTS);
     setSavedProjects(bounded);
-    if (userEmail) {
-      persistProjectsToStorage(userEmail, bounded, workspaceId);
+    if (workspaceId) {
+      void Promise.all(bounded.map((project) => projectsRepository.save(workspaceId, {
+        id: project.id, name: project.name, designType: 'flyer',
+        template: project.snapshot.template || 'default', status: 'draft',
+        snapshotVersion: 1, snapshot: project.snapshot as unknown as Record<string, unknown>,
+        generatorContext: project.generatorContext as unknown as Record<string, unknown> || {},
+      }))).catch((error) => showInlineError(error instanceof Error ? error.message : 'Project save failed.'));
     }
-  }, [userEmail, workspaceId]);
+  }, [workspaceId]);
 
   const applyProjectSnapshot = useCallback((snapshot: EditorSnapshot) => {
     const nextPresent = normalizeSnapshot(snapshot);
@@ -1707,20 +1715,18 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
   }, []);
 
   useEffect(() => {
-    if (!userEmail) {
-      // Legacy fallback: migrate from un-scoped key on first load
-      try {
-        const parsed = getProjects<SavedProject[]>(PROJECTS_STORAGE_KEY, []);
-        if (!parsed.length) return;
-        setSavedProjects(parsed.slice(0, MAX_PROJECTS).map((p) => ({
-          ...p, snapshot: normalizeSnapshot(p.snapshot),
-        })));
-      } catch { /* ignore */ }
-      return;
-    }
-    const loaded = loadProjectsFromStorage<SavedProject>(userEmail, workspaceId);
-    if (loaded.length === 0) return;
-    setSavedProjects(loaded.map((p) => ({ ...p, snapshot: normalizeSnapshot(p.snapshot) })));
+    if (!workspaceId) return;
+    let cancelled = false;
+    void projectsRepository.list(workspaceId).then((loaded) => {
+      if (cancelled) return;
+      setSavedProjects(loaded.map((project) => ({
+        id: project.id, name: project.name, userEmail: userEmail || '',
+        snapshot: normalizeSnapshot(project.snapshot as unknown as EditorSnapshot),
+        generatorContext: project.generatorContext as GeneratorContext,
+        createdAt: project.createdAt, updatedAt: project.updatedAt,
+      })));
+    }).catch((error) => showInlineError(error instanceof Error ? error.message : 'Project load failed.'));
+    return () => { cancelled = true; };
   }, [userEmail, workspaceId]);
 
   useEffect(() => {
@@ -2145,7 +2151,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     commitHistory(createSnapshot({ layout: previousLayout }), createSnapshot({ layout: nextLayout }));
   };
 
-  const handleLogoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
       if (!SAFE_LOGO_TYPES.has(file.type)) {
@@ -2160,25 +2166,19 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
         return;
       }
 
-      const previousSnapshot = createSnapshot();
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const result = e.target?.result as string;
-        if (!SAFE_LOGO_TYPES.has(result.match(/^data:([^;]+);/)?.[1] || '')) {
-          showInlineError('Logo upload could not be validated. Please try another image.');
-          return;
-        }
-        const nextBrandKit = { ...presentRef.current.brandKit, logoUrl: result };
+      if (!workspaceId) { showInlineError('Select a workspace before uploading a logo.'); return; }
+      try {
+        const asset = await assetsRepository.upload({ workspaceId, file, bucket: 'brand-assets', kind: 'logo' });
+        const previousSnapshot = createSnapshot();
+        const nextBrandKit = { ...presentRef.current.brandKit, logoUrl: asset.signedUrl };
         commitHistory(previousSnapshot, createSnapshot({ brandKit: nextBrandKit }));
-      };
-      reader.onerror = () => {
+      } catch {
         showInlineError('Logo upload failed. Please try another image.');
-      };
-      reader.readAsDataURL(file);
+      }
     }
   };
 
-  const handleDesignImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDesignImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -2194,28 +2194,19 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       return;
     }
 
-    const previousSnapshot = createSnapshot();
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const result = e.target?.result as string;
-      if (!SAFE_DESIGN_IMAGE_TYPES.has(result.match(/^data:([^;]+);/)?.[1] || '')) {
-        showInlineError('Image upload could not be validated. Please try another image.');
-        event.target.value = '';
-        return;
-      }
+    if (!workspaceId) { showInlineError('Select a workspace before uploading an image.'); return; }
+    try {
+      const asset = await assetsRepository.upload({ workspaceId, file, bucket: 'project-assets', kind: 'source_upload' });
+      const previousSnapshot = createSnapshot();
       commitHistory(previousSnapshot, createSnapshot({
         data: {
           ...presentRef.current.data,
-          ...(presentRef.current.data.importedImageUrl ? { importedImageUrl: result } : { imageUrl: result }),
+          ...(presentRef.current.data.importedImageUrl ? { importedImageUrl: asset.signedUrl } : { imageUrl: asset.signedUrl }),
         },
       }));
-      event.target.value = '';
-    };
-    reader.onerror = () => {
+    } catch {
       showInlineError('Image upload failed. Please try again.');
-      event.target.value = '';
-    };
-    reader.readAsDataURL(file);
+    } finally { event.target.value = ''; }
   };
 
   const openImageUpload = () => {
@@ -2223,7 +2214,7 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
     imageUploadRef.current?.click();
   };
 
-  const handleSupportImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSupportImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -2239,28 +2230,19 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
       return;
     }
 
-    const previousSnapshot = createSnapshot();
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const result = e.target?.result as string;
-      if (!SAFE_DESIGN_IMAGE_TYPES.has(result.match(/^data:([^;]+);/)?.[1] || '')) {
-        showInlineError('Image upload could not be validated. Please try another image.');
-        event.target.value = '';
-        return;
-      }
+    if (!workspaceId) { showInlineError('Select a workspace before uploading an image.'); return; }
+    try {
+      const asset = await assetsRepository.upload({ workspaceId, file, bucket: 'project-assets', kind: 'supporting_image' });
+      const previousSnapshot = createSnapshot();
       commitHistory(previousSnapshot, createSnapshot({
         data: {
           ...presentRef.current.data,
-          supportImageUrl: result,
+          supportImageUrl: asset.signedUrl,
         },
       }));
-      event.target.value = '';
-    };
-    reader.onerror = () => {
+    } catch {
       showInlineError('Image upload failed. Please try again.');
-      event.target.value = '';
-    };
-    reader.readAsDataURL(file);
+    } finally { event.target.value = ''; }
   };
 
   const openSupportImageUpload = () => {
@@ -2368,6 +2350,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             hasImportedImage: Boolean(currentSnapshot.data.importedImageUrl),
           },
           brandKit: {
+            id: currentSnapshot.brandKit.id,
+            workspaceId: currentSnapshot.brandKit.workspaceId,
             businessName: currentSnapshot.brandKit.businessName,
             primaryColor: currentSnapshot.brandKit.primaryColor,
             secondaryColor: currentSnapshot.brandKit.secondaryColor,
@@ -2502,6 +2486,8 @@ export default function FlyerEditor({ initialData, loading, template = 'default'
             sourcePrompt: currentSnapshot.data.sourcePrompt,
           },
           brandKit: {
+            id: currentSnapshot.brandKit.id,
+            workspaceId: currentSnapshot.brandKit.workspaceId,
             businessName: currentSnapshot.brandKit.businessName,
             primaryColor: currentSnapshot.brandKit.primaryColor,
             secondaryColor: currentSnapshot.brandKit.secondaryColor,

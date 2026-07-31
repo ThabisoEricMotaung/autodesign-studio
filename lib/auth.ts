@@ -1,86 +1,70 @@
-﻿// lib/auth.ts
-//
-// Placeholder auth layer. Each function has a TODO for real provider swapout.
-// Supabase : npm i @supabase/supabase-js, swap each function body.
-// Firebase : npm i firebase, use signInWithEmailAndPassword etc.
-// Clerk    : replace these with useSignIn / useSignUp hooks.
-// Auth.js  : use signIn() / signOut() from next-auth/react.
-//
-// Passwords are NEVER stored. Only safe profile metadata is persisted.
+'use client';
 
-import {
-  getStoredValue,
-  getUserProfile,
-  removeStoredValue,
-  saveStoredValue,
-  saveUserProfile,
-} from '@/lib/storage/localStorageAdapter';
+import { createClient } from '@/lib/supabase/browser';
 
 export interface UserProfile {
-  name:      string;
-  email:     string;
-  createdAt: string;   // ISO 8601
-  isDemo:    boolean;  // false once a real provider is wired up
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+  isDemo: false;
 }
 
 export class AuthError extends Error {
-  constructor(message: string) { super(message); this.name = "AuthError"; }
+  constructor(message: string) { super(message); this.name = 'AuthError'; }
 }
 
-const PROFILE_KEY = "ads_user";
-const WELCOME_KEY = "ads_welcome";
+const toProfile = (user: { id: string; email?: string; created_at: string; user_metadata?: Record<string, unknown> }): UserProfile => ({
+  id: user.id,
+  name: typeof user.user_metadata?.display_name === 'string'
+    ? user.user_metadata.display_name
+    : (user.email?.split('@')[0] || 'User'),
+  email: user.email || '',
+  createdAt: user.created_at,
+  isDemo: false,
+});
 
-export function getProfile(): UserProfile | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const saved = getUserProfile<UserProfile | null>(PROFILE_KEY, null);
-    if (saved) return saved;
-    // Migrate legacy keys from the previous demo login format
-    if (getStoredValue("isLoggedIn") === "true") {
-      const email = getStoredValue("userEmail") ?? "user@example.com";
-      const name  = getStoredValue("userName")  ?? email.split("@")[0];
-      const profile: UserProfile = { name, email, createdAt: new Date().toISOString(), isDemo: true };
-      saveUserProfile(PROFILE_KEY, profile);
-      return profile;
-    }
-    return null;
-  } catch { return null; }
+export async function getProfile(): Promise<UserProfile | null> {
+  const { data: { user }, error } = await createClient().auth.getUser();
+  if (error || !user) return null;
+  return toProfile(user);
 }
 
-export function isAuthenticated(): boolean { return getProfile() !== null; }
-
-/** Returns true once after sign-up, then clears the flag. */
-export function consumeWelcomeFlag(): boolean {
-  if (typeof window === "undefined") return false;
-  const flag = getStoredValue(WELCOME_KEY) === "1";
-  if (flag) removeStoredValue(WELCOME_KEY);
-  return flag;
+export async function isAuthenticated(): Promise<boolean> {
+  return (await getProfile()) !== null;
 }
 
-// TODO: await supabase.auth.signInWithPassword({ email, password })
-export async function signIn(email: string, _password: string): Promise<UserProfile> {
-  const existing = getProfile();
-  const profile: UserProfile = existing ?? { name: email.split("@")[0], email, createdAt: new Date().toISOString(), isDemo: true };
-  saveUserProfile(PROFILE_KEY, profile);
-  return profile;
+export function consumeWelcomeFlag(): boolean { return false; }
+
+export async function signIn(email: string, password: string): Promise<UserProfile> {
+  const { data, error } = await createClient().auth.signInWithPassword({ email, password });
+  if (error || !data.user) throw new AuthError(error?.message || 'Sign in failed.');
+  return toProfile(data.user);
 }
 
-// TODO: await supabase.auth.signUp({ email, password, options: { data: { name } } })
-export async function signUp(name: string, email: string, _password: string): Promise<UserProfile> {
-  const profile: UserProfile = { name, email, createdAt: new Date().toISOString(), isDemo: true };
-  saveUserProfile(PROFILE_KEY, profile);
-  saveStoredValue(WELCOME_KEY, "1");
-  return profile;
+export async function signUp(name: string, email: string, password: string): Promise<{ profile: UserProfile; confirmationRequired: boolean }> {
+  const redirectTo = `${window.location.origin}/auth/callback?next=/dashboard`;
+  const { data, error } = await createClient().auth.signUp({
+    email,
+    password,
+    options: { data: { display_name: name }, emailRedirectTo: redirectTo },
+  });
+  if (error || !data.user) throw new AuthError(error?.message || 'Account creation failed.');
+  return { profile: toProfile(data.user), confirmationRequired: !data.session };
 }
 
-// TODO: await supabase.auth.resetPasswordForEmail(email)
-export async function requestPasswordReset(_email: string): Promise<void> {}
+export async function requestPasswordReset(email: string): Promise<void> {
+  const redirectTo = `${window.location.origin}/auth/update-password`;
+  const { error } = await createClient().auth.resetPasswordForEmail(email, { redirectTo });
+  if (error) throw new AuthError(error.message);
+}
 
-// TODO: await supabase.auth.signOut()
-export function signOut(): void {
-  removeStoredValue(PROFILE_KEY);
-  removeStoredValue(WELCOME_KEY);
-  removeStoredValue("isLoggedIn");
-  removeStoredValue("userEmail");
-  removeStoredValue("userName");
+export async function updatePassword(password: string): Promise<void> {
+  const { error } = await createClient().auth.updateUser({ password });
+  if (error) throw new AuthError(error.message);
+}
+
+export async function signOut(): Promise<void> {
+  const { error } = await createClient().auth.signOut();
+  if (error) throw new AuthError(error.message);
 }

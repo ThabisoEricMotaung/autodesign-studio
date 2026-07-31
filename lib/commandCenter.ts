@@ -180,9 +180,9 @@ export function buildCommandCenterSnapshot(
   const formatCount = new Set(projects.map((project) => project.snapshot.exportFormat).filter(Boolean)).size;
   const hasDesign = projects.length > 0;
   const hasCaption = projects.some((project) => (
-    hasText(project.snapshot.data.headline)
-    && hasText(project.snapshot.data.details)
-    && hasText(project.snapshot.data.cta)
+    hasText(project.snapshot?.data?.headline)
+    && hasText(project.snapshot?.data?.details)
+    && hasText(project.snapshot?.data?.cta)
   ));
   const hasBrandDNA = Boolean(brandDNA);
   const hasFormats = formatCount >= FORMAT_TARGET;

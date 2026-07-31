@@ -17,7 +17,7 @@ import type { BrandKit, SavedProject } from '@/components/FlyerEditor';
 import {
   getProfile, signOut as authSignOut, consumeWelcomeFlag, type UserProfile,
 } from '@/lib/auth';
-import { loadProjects, type GeneratorContext } from '@/lib/projects';
+import { type GeneratorContext } from '@/lib/projects';
 import { type TemplateGeneratorPayload } from '@/lib/templates';
 import {
   loadCreditState, loadUsageEvents, checkCredits, consumeCredits,
@@ -25,14 +25,11 @@ import {
 } from '@/lib/credits';
 import { learnFromGeneration } from '@/lib/brandManager';
 import type { GenerationAction } from '@/components/Generator';
-import {
-  loadBrandKits, getActiveBrandKitId, toFlyerBrandKit, type SavedBrandKit,
-} from '@/lib/brandKit';
-import {
-  loadWorkspaces, createWorkspace, updateWorkspace,
-  getActiveWorkspaceId, setActiveWorkspaceId as persistActiveWsId,
-  ensureDefaultWorkspace, type Workspace,
-} from '@/lib/workspaces';
+import { toFlyerBrandKit, type SavedBrandKit } from '@/lib/brandKit';
+import type { Workspace } from '@/lib/workspaces';
+import { workspacesRepository } from '@/lib/repositories/workspacesRepository';
+import { brandKitsRepository } from '@/lib/repositories/brandKitsRepository';
+import { projectsRepository } from '@/lib/repositories/projectsRepository';
 import { getStoredValue, removeStoredValue, saveStoredValue } from '@/lib/storage/localStorageAdapter';
 
 function FeatureSkeleton({ compact = false }: { compact?: boolean }) {
@@ -908,8 +905,10 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    const p = getProfile();
-    if (!p) { router.push('/auth/signin'); return; }
+    let cancelled = false;
+    const load = async () => {
+    const p = await getProfile();
+    if (!p || cancelled) { if (!p) router.push('/auth/signin'); return; }
     setProfile(p);
     const savedModeRaw = getStoredValue(`${WORKSPACE_MODE_STORAGE_KEY}:${p.email}`);
     const VALID_MODES: WorkspaceMode[] = ['overview', 'studio', 'calendar', 'templates'];
@@ -922,23 +921,39 @@ export default function Dashboard() {
     }
     if (needsSetupWizard()) setShowWizard(true);
     setShowWelcome(consumeWelcomeFlag());
-    setSavedProjects(loadProjects<SavedProject>(p.email));
-    const kits = loadBrandKits(p.email);
-    setSavedBrandKits(kits);
-    const activeKitId = getActiveBrandKitId(p.email);
-    setActiveBrandKitIdState(activeKitId);
-    if (activeKitId) {
-      const kit = kits.find((k) => k.id === activeKitId);
-      if (kit) setBrandKit(toFlyerBrandKit(kit));
-    }
-    let ws = loadWorkspaces(p.email);
+    let ws = await workspacesRepository.list();
     if (!ws.length) {
-      const result = ensureDefaultWorkspace(p.email, p.name);
-      ws = result.all;
+      setWorkspaces([]);
+      setActiveWorkspaceIdState(null);
+      setShowWizard(true);
+      setIsLoading(false);
+      return;
     }
-    setWorkspaces(ws);
-    const activeWsId = getActiveWorkspaceId(p.email);
-    setActiveWorkspaceIdState(activeWsId || ws[0]?.id || null);
+    if (cancelled) return;
+    setWorkspaces(ws as Workspace[]);
+    const storedDefaultWorkspaceId = await workspacesRepository.getDefaultWorkspaceId();
+    const activeWsId = ws.some((workspace) => workspace.id === storedDefaultWorkspaceId)
+      ? storedDefaultWorkspaceId
+      : (ws[0]?.id || null);
+    setActiveWorkspaceIdState(activeWsId);
+    if (activeWsId) {
+      const [kits, projects] = await Promise.all([
+        brandKitsRepository.list(activeWsId),
+        projectsRepository.list(activeWsId),
+      ]);
+      if (cancelled) return;
+      const compatibleKits = kits as SavedBrandKit[];
+      setSavedBrandKits(compatibleKits);
+      const activeKit = compatibleKits.find((kit) => kit.isActive) || null;
+      setActiveBrandKitIdState(activeKit?.id || null);
+      if (activeKit) setBrandKit(toFlyerBrandKit(activeKit));
+      setSavedProjects(projects.map((project) => ({
+        id: project.id, name: project.name, userEmail: p.email,
+        snapshot: project.snapshot as SavedProject['snapshot'],
+        generatorContext: project.generatorContext as GeneratorContext,
+        createdAt: project.createdAt, updatedAt: project.updatedAt,
+      })));
+    }
     const status = readTourStatus(p.email);
     setTourStatus(status);
     if (status === 'not_started') setTourPromptOpen(true);
@@ -947,6 +962,12 @@ export default function Dashboard() {
     setCreditState(cs);
     setUsageEvents(loadUsageEvents(p.email));
     setIsLoading(false);
+    };
+    void load().catch((error) => {
+      console.error('Dashboard persistence load failed', error);
+      if (!cancelled) setIsLoading(false);
+    });
+    return () => { cancelled = true; };
   }, [markModeVisited, router]);
 
   useEffect(() => () => { revokeBlobUrls(generatedDesign); }, [generatedDesign]);
@@ -991,9 +1012,16 @@ export default function Dashboard() {
 
   const handleSaveProject = (project: SavedProject) => {
     setSavedProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
+    if (!activeWorkspaceId) return;
+    void projectsRepository.save(activeWorkspaceId, {
+      id: project.id, brandKitId: activeBrandKitId || undefined,
+      name: project.name, designType: 'flyer', template: selectedTemplate, status: 'draft',
+      snapshotVersion: 1, snapshot: project.snapshot as unknown as Record<string, unknown>,
+      generatorContext: project.generatorContext as unknown as Record<string, unknown> || {},
+    }).catch((error) => console.error('Project persistence failed', error));
   };
 
-  const handleSignOut = () => { authSignOut(); router.push('/'); };
+  const handleSignOut = async () => { await authSignOut(); router.replace('/'); router.refresh(); };
 
   const handleCreditCheck = useCallback((action: GenerationAction): { allowed: boolean; reason?: string } => {
     if (!creditState || !profile) return { allowed: true };
@@ -1057,9 +1085,28 @@ export default function Dashboard() {
     setTimeout(() => editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
   }, [generatedDesign, markModeVisited]);
 
-  const handleSelectWorkspace = (id: string) => {
+  const handleSelectWorkspace = async (id: string) => {
+    setSavedBrandKits([]);
+    setSavedProjects([]);
+    setActiveBrandKitIdState(null);
     setActiveWorkspaceIdState(id);
-    if (profile) persistActiveWsId(profile.email, id);
+    try {
+      await workspacesRepository.setDefaultWorkspaceId(id);
+      const [kits, projects] = await Promise.all([brandKitsRepository.list(id), projectsRepository.list(id)]);
+      const compatibleKits = kits as SavedBrandKit[];
+      setSavedBrandKits(compatibleKits);
+      const activeKit = compatibleKits.find((kit) => kit.isActive) || null;
+      setActiveBrandKitIdState(activeKit?.id || null);
+      if (activeKit) setBrandKit(toFlyerBrandKit(activeKit));
+      setSavedProjects(projects.map((project) => ({
+        id: project.id, name: project.name, userEmail: profile?.email || '',
+        snapshot: project.snapshot as SavedProject['snapshot'],
+        generatorContext: project.generatorContext as GeneratorContext,
+        createdAt: project.createdAt, updatedAt: project.updatedAt,
+      })));
+    } catch (error) {
+      console.error('Workspace switch failed', error);
+    }
   };
 
   const handleModeChange = (nextMode: WorkspaceMode) => {
@@ -1129,15 +1176,19 @@ export default function Dashboard() {
     setTourOpen(false);
   };
 
-  const handleSaveWorkspace = (data: Partial<Workspace>) => {
+  const handleSaveWorkspace = async (data: Partial<Workspace>) => {
     if (!profile) return;
     if (workspaceModal.ws) {
-      setWorkspaces(updateWorkspace(profile.email, workspaceModal.ws.id, data));
+      await workspacesRepository.update(workspaceModal.ws.id, data);
     } else {
-      const { workspace: newWs, all } = createWorkspace(profile.email, data);
-      setWorkspaces(all);
-      handleSelectWorkspace(newWs.id);
+      const created = await workspacesRepository.create({
+        name: data.name || 'New Workspace', description: data.description,
+        industry: data.industry, color: data.color, emoji: data.emoji,
+        professionalProfiles: data.professionalProfiles,
+      });
+      await handleSelectWorkspace(created.workspaceId);
     }
+      setWorkspaces(await workspacesRepository.list() as Workspace[]);
     setWorkspaceModal({ open: false });
   };
 
@@ -1198,13 +1249,13 @@ export default function Dashboard() {
             onApplyBrandKit={handleApplyBrandDNA}
           />
           <div className="surface-premium rounded-xl border border-white/[0.07] bg-[#111318] panel-surface" data-tour="brand-kits">
-            <BrandKitManager
+            {activeWorkspaceId && <BrandKitManager
               brandKits={savedBrandKits}
-              userEmail={profile.email}
               activeBrandKitId={activeBrandKitId}
               onBrandKitsChange={setSavedBrandKits}
               onActivate={handleBrandKitActivate}
-            />
+              workspaceId={activeWorkspaceId}
+            />}
           </div>
           {/* Full brand manager panel in studio */}
           <div className="lg:col-span-2">
@@ -1232,12 +1283,12 @@ export default function Dashboard() {
             </span>
           )}
         </div>
-        <ProjectsPanel
+        {activeWorkspaceId && <ProjectsPanel
           projects={savedProjects}
-          userEmail={profile?.email ?? ''}
           onOpen={handleOpenProject}
           onProjectsChange={setSavedProjects}
-        />
+          workspaceId={activeWorkspaceId}
+        />}
       </div>
 
       <Generator
@@ -1473,23 +1524,10 @@ export default function Dashboard() {
       <HelpAssistant />
       {showWizard && (
         <SetupWizard
-          userEmail={profile?.email ?? ''}
           workspaceId={activeWorkspaceId}
           onClose={(applied) => {
             setShowWizard(false);
-            if (applied) {
-              // Refresh brand kits so wizard-created kit appears immediately
-              if (profile) {
-                const kits = loadBrandKits(profile.email);
-                setSavedBrandKits(kits);
-                const activeId = getActiveBrandKitId(profile.email);
-                setActiveBrandKitIdState(activeId);
-                if (activeId) {
-                  const kit = kits.find((k) => k.id === activeId);
-                  if (kit) setBrandKit(toFlyerBrandKit(kit));
-                }
-              }
-            }
+            if (applied) window.location.reload();
           }}
         />
       )}

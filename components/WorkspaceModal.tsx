@@ -10,7 +10,7 @@ import {
 
 interface Props {
   workspace?: Workspace | null;
-  onSave: (data: Partial<Workspace>) => void;
+  onSave: (data: Partial<Workspace>) => Promise<void>;
   onClose: () => void;
 }
 
@@ -22,6 +22,8 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
   const [color, setColor] = useState(workspace?.color ?? WORKSPACE_COLORS[0]);
   const [emoji, setEmoji] = useState(workspace?.emoji ?? '🏢');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const [professionalProfiles, setProfessionalProfiles] = useState({
     linkedIn: workspace?.professionalProfiles?.linkedIn ?? '',
     instagram: workspace?.professionalProfiles?.instagram ?? '',
@@ -40,9 +42,17 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
     return () => window.removeEventListener('keydown', handler);
   }, [onClose]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) return;
-    onSave({ name: name.trim(), description: description.trim(), industry, color, emoji, professionalProfiles });
+    setSaving(true);
+    setError('');
+    try {
+      await onSave({ name: name.trim(), description: description.trim(), industry, color, emoji, professionalProfiles });
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save workspace.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const updateProfile = (key: keyof typeof professionalProfiles, value: string) => {
@@ -54,7 +64,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
     <div className="app-modal-backdrop" onClick={onClose} />
     <div className="app-modal-shell">
       <div
-        className="app-modal-panel w-full max-w-2xl rounded-2xl overflow-hidden"
+        className="app-modal-panel max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -199,6 +209,7 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
         </div>
 
         {/* Actions */}
+        {error && <p className="px-6 pb-3 text-sm text-red-400">{error}</p>}
         <div className="app-modal-footer flex items-center justify-end gap-3 border-t px-6 py-4">
           <button
             onClick={onClose}
@@ -208,10 +219,10 @@ export default function WorkspaceModal({ workspace, onSave, onClose }: Props) {
           </button>
           <button
             onClick={handleSave}
-            disabled={!name.trim()}
+            disabled={!name.trim() || saving}
             className="px-5 py-2 text-sm font-semibold text-white rounded-lg bg-gradient-to-r from-cyan-500 to-violet-500 hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
           >
-            {isEdit ? 'Save changes' : 'Create workspace'}
+            {saving ? 'Saving...' : (isEdit ? 'Save changes' : 'Create workspace')}
           </button>
         </div>
       </div>

@@ -1,13 +1,8 @@
 // lib/brandKit.ts
 //
-// Brand kit storage layer. Each function body has a TODO showing where to
-// swap in a real database call.
-//
-// Supabase: supabase.from('brand_kits').select().eq('user_email', email)
-// Postgres: db.query('SELECT * FROM brand_kits WHERE user_email = $1', [email])
-//
-// Logos are stored as data-URL strings in localStorage for now.
-// For production: upload to S3/R2 and store only the URL.
+// Legacy synchronous helpers retained for deferred local-only features.
+// Dashboard Brand Kit persistence now goes through brandKitsRepository and
+// binary logos are written to private Supabase Storage buckets.
 
 import type { BrandKit } from '@/components/FlyerEditor';
 import {
@@ -37,6 +32,9 @@ export type BrandVisualStyle =
 
 export interface SavedBrandKit extends BrandKit {
   id: string;
+  workspaceId?: string;
+  isActive?: boolean;
+  logoPath?: string;
   tone?: BrandTone;
   visualStyle?: BrandVisualStyle;
   createdAt: string;
@@ -141,6 +139,8 @@ export function createDefaultBrandKit(): SavedBrandKit {
 /** Extract the subset of fields FlyerEditor/Generator need from a SavedBrandKit. */
 export function toFlyerBrandKit(kit: SavedBrandKit): BrandKit {
   return {
+    id: kit.id,
+    workspaceId: kit.workspaceId,
     businessName: kit.businessName,
     primaryColor: kit.primaryColor,
     secondaryColor: kit.secondaryColor,

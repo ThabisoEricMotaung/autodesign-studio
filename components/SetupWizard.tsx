@@ -2,7 +2,10 @@
 import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Check, Music2, LayoutGrid, Palette, Sparkles } from 'lucide-react';
-import { saveSetupPrefs, applySetupPrefs, type SetupPreferences, type CreationType, type UseCase, type CreativeStyle, type PreferredFormat, type WizardSoundMood } from '@/lib/setupWizard';
+import { saveSetupPrefs, type SetupPreferences, type CreationType, type UseCase, type CreativeStyle, type PreferredFormat, type WizardSoundMood } from '@/lib/setupWizard';
+import { workspacesRepository } from '@/lib/repositories/workspacesRepository';
+import { brandKitsRepository } from '@/lib/repositories/brandKitsRepository';
+import { assetsRepository } from '@/lib/repositories/assetsRepository';
 
 const STEPS = 6;
 const CREATION_TYPES: { id: CreationType; label: string; desc: string }[] = [
@@ -49,9 +52,9 @@ function Chk({ on }: { on: boolean }) {
   return <span className="wizard-check-badge"><Check className="h-2.5 w-2.5 text-white" aria-hidden /></span>;
 }
 
-interface Props { userEmail: string; workspaceId?: string | null; onClose: (applied: boolean) => void; }
+interface Props { workspaceId?: string | null; onClose: (applied: boolean) => void; }
 
-export default function SetupWizard({ userEmail, workspaceId, onClose }: Props) {
+export default function SetupWizard({ workspaceId, onClose }: Props) {
   const [step, setStep] = useState(0);
   const [cts, setCts]   = useState<CreationType[]>([]);
   const [uc,  setUc]    = useState<UseCase | null>(null);
@@ -59,6 +62,8 @@ export default function SetupWizard({ userEmail, workspaceId, onClose }: Props) 
   const [ind, setInd]   = useState('General');
   const [pc,  setPc]    = useState('');
   const [lu,  setLu]    = useState('');
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [saveError, setSaveError] = useState('');
   const [cs,  setCs]    = useState<CreativeStyle | null>(null);
   const [pf,  setPf]    = useState<PreferredFormat[]>([]);
   const [se,  setSe]    = useState(false);
@@ -71,10 +76,53 @@ export default function SetupWizard({ userEmail, workspaceId, onClose }: Props) 
   const tFmt = useCallback((id: PreferredFormat) => { setPf((p)  => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]); }, []);
   const build = useCallback((): SetupPreferences => ({ creationTypes: cts, useCase: uc, brandName: bn.trim(), industry: ind, primaryColor: pc, logoUrl: lu, creativeStyle: cs, preferredFormats: pf, soundEnabled: se, soundMood: sm, completedAt: null, skipped: false, version: 1 }), [cts, uc, bn, ind, pc, lu, cs, pf, se, sm]);
   const skip   = useCallback(() => { saveSetupPrefs({ ...build(), skipped: true }); onClose(false); }, [build, onClose]);
-  const finish = useCallback(() => { const p = { ...build(), completedAt: new Date().toISOString() }; saveSetupPrefs(p); applySetupPrefs(p, userEmail, workspaceId); setStep(7); }, [build, userEmail, workspaceId]);
-  const next   = useCallback(() => { if (step < STEPS) setStep((s) => s + 1); else finish(); }, [step, finish]);
+  const finish = useCallback(async () => {
+    setSaveError('');
+    try {
+      const p = { ...build(), completedAt: new Date().toISOString() };
+      saveSetupPrefs(p);
+      let targetWorkspaceId = workspaceId || '';
+      let brandKitId = '';
+      if (!targetWorkspaceId) {
+        const created = await workspacesRepository.create({
+          name: bn.trim() ? `${bn.trim()} Studio` : 'My Studio',
+          description: 'Your creative workspace',
+          industry: ind.toLowerCase().replace(/\s+/g, '-'),
+          color: pc || '#0891b2',
+          emoji: '🎨',
+          initialBrandKit: bn.trim() ? {
+            businessName: bn.trim(), primaryColor: pc || '#0891b2',
+            secondaryColor: '#06b6d4', accentColor: '#00d9ff',
+            fontStyle: cs === 'corporate' ? 'classic' : 'modern',
+            visualStyle: cs || undefined,
+          } : undefined,
+        });
+        targetWorkspaceId = created.workspaceId;
+        brandKitId = created.brandKitId || '';
+      } else if (bn.trim()) {
+        const kit = await brandKitsRepository.create(targetWorkspaceId, {
+          businessName: bn.trim(), primaryColor: pc || '#0891b2',
+          secondaryColor: '#06b6d4', accentColor: '#00d9ff',
+          fontStyle: cs === 'corporate' ? 'classic' : 'modern',
+          visualStyle: cs || undefined, isActive: true,
+        });
+        brandKitId = kit.id;
+      }
+      if (logoFile && brandKitId) {
+        const asset = await assetsRepository.upload({
+          workspaceId: targetWorkspaceId, brandKitId, file: logoFile,
+          bucket: 'brand-assets', kind: 'logo',
+        });
+        await brandKitsRepository.update(targetWorkspaceId, brandKitId, { logoPath: asset.storage_path });
+      }
+      setStep(7);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not finish setup.');
+    }
+  }, [build, workspaceId, bn, ind, pc, cs, logoFile]);
+  const next = useCallback(() => { if (step < STEPS) setStep((s) => s + 1); else void finish(); }, [step, finish]);
   const prev   = useCallback(() => { if (step > 1) setStep((s) => s - 1); }, [step]);
-  const logoUp = (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { if (ev.target?.result) setLu(ev.target.result as string); }; r.readAsDataURL(f); };
+  const logoUp = (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (!f) return; setLogoFile(f); setLu(URL.createObjectURL(f)); };
   const sel = (base: string, active: boolean) => active ? base + ' ' + base + '-selected' : base;
 
   const body = (() => {
@@ -163,6 +211,7 @@ export default function SetupWizard({ userEmail, workspaceId, onClose }: Props) 
   return createPortal(
     <div className="wizard-overlay" role="dialog" aria-modal="true" aria-label="Setup wizard">
       <div className="wizard-card" ref={cardRef}>
+        {saveError && <p className="mx-6 mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">{saveError}</p>}
         {step > 0 && step < 7 && <div className="wizard-progress" style={{ width: String(pct) + '%' }} aria-hidden />}
         {step > 0 && step < 7 && <button type="button" className="wizard-skip-all-btn" onClick={skip} aria-label="Skip all setup">Skip</button>}
         <div className="wizard-content">{body}</div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { SavedProject } from './FlyerEditor';
-import { persistProjects as persistProjectsToStorage } from '@/lib/projects';
+import { projectsRepository } from '@/lib/repositories/projectsRepository';
 import { shareUrl, upsertShare } from '@/lib/shareStorage';
 
 function formatRelativeDate(iso: string): string {
@@ -24,10 +24,9 @@ function formatRelativeDate(iso: string): string {
 
 interface Props {
   projects: SavedProject[];
-  userEmail: string;
   onOpen: (project: SavedProject) => void;
   onProjectsChange: (projects: SavedProject[]) => void;
-  workspaceId?: string;
+  workspaceId: string;
 }
 
 function MoreMenu({
@@ -61,7 +60,7 @@ function MoreMenu({
   );
 }
 
-export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsChange, workspaceId }: Props) {
+export default function ProjectsPanel({ projects, onOpen, onProjectsChange, workspaceId }: Props) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
@@ -80,8 +79,17 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
 
 
   const persist = (next: SavedProject[]) => {
-    persistProjectsToStorage(userEmail, next, workspaceId);
     onProjectsChange(next);
+    const removed = projects.filter((project) => !next.some((candidate) => candidate.id === project.id));
+    void Promise.all([
+      ...next.map((project) => projectsRepository.save(workspaceId, {
+        id: project.id, name: project.name, designType: 'flyer',
+        template: project.snapshot.template || 'default', status: 'draft',
+        snapshotVersion: 1, snapshot: project.snapshot as unknown as Record<string, unknown>,
+        generatorContext: project.generatorContext as unknown as Record<string, unknown> || {},
+      })),
+      ...removed.map((project) => projectsRepository.archive(workspaceId, project.id)),
+    ]).catch((error) => console.error('Project list persistence failed', error));
   };
 
   const handleRename = (id: string, name: string) => {
@@ -143,7 +151,11 @@ export default function ProjectsPanel({ projects, userEmail, onOpen, onProjectsC
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {projects.map((project) => {
-        const bk = project.snapshot.brandKit;
+        const bk = project.snapshot.brandKit || {
+          primaryColor: '#0891b2',
+          secondaryColor: '#06b6d4',
+          accentColor: '#00d9ff',
+        };
         const isRenaming = renamingId === project.id;
         const isMenuOpen = menuOpenId === project.id;
 

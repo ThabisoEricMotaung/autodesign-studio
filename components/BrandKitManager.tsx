@@ -6,11 +6,10 @@ import {
   type BrandTone,
   type BrandVisualStyle,
   createDefaultBrandKit,
-  upsertBrandKit,
-  deleteBrandKit,
-  setActiveBrandKitId,
   MAX_BRAND_KITS,
 } from '@/lib/brandKit';
+import { brandKitsRepository } from '@/lib/repositories/brandKitsRepository';
+import { assetsRepository } from '@/lib/repositories/assetsRepository';
 
 const FONT_OPTIONS: { value: string; label: string }[] = [
   { value: 'modern', label: 'Modern' },
@@ -156,7 +155,7 @@ function BrandKitCard({ kit, isActive, onActivate, onEdit, onDelete }: {
 
 // ── BrandKitEditor ─────────────────────────────────────────────
 function BrandKitEditor({ kit: initial, onSave, onClose }: {
-  kit: SavedBrandKit; onSave: (kit: SavedBrandKit) => void; onClose: () => void;
+  kit: SavedBrandKit; onSave: (kit: SavedBrandKit) => Promise<void>; onClose: () => void;
 }) {
   const [kit, setKit] = useState<SavedBrandKit>(initial);
   const [saving, setSaving] = useState(false);
@@ -180,8 +179,9 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
     if (!kit.businessName.trim()) { setError('Brand name is required'); return; }
     setSaving(true); setError('');
     try {
-      await Promise.resolve();
-      onSave({ ...kit, businessName: kit.businessName.trim() });
+      await onSave({ ...kit, businessName: kit.businessName.trim() });
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save Brand Kit.');
     } finally { setSaving(false); }
   };
 
@@ -190,8 +190,7 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
     <>
       <div className="app-modal-backdrop" onClick={onClose} />
       <div className="app-modal-shell">
-      <div className="app-modal-panel w-full max-w-xl overflow-hidden rounded-2xl"
-        style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+      <div className="app-modal-panel max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl">
         <div className="app-modal-header sticky top-0 z-10 flex items-center justify-between border-b px-5 py-4">
           <h2 className="text-base font-semibold text-white">{isNew ? 'New brand kit' : 'Edit brand kit'}</h2>
           <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white">
@@ -202,6 +201,12 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
           <div>
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">Brand name *</label>
             <input value={kit.businessName} onChange={(e) => set('businessName', e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleSave();
+                }
+              }}
               className="input-cinema w-full rounded-xl px-3 py-2.5 text-sm"
               placeholder="e.g. Acme Corp" maxLength={60} />
           </div>
@@ -298,48 +303,75 @@ function BrandKitEditor({ kit: initial, onSave, onClose }: {
 // ── BrandKitManager (main export) ──────────────────────────────
 export default function BrandKitManager({
   brandKits,
-  userEmail,
   activeBrandKitId,
   onBrandKitsChange,
   onActivate,
   workspaceId,
 }: {
   brandKits: SavedBrandKit[];
-  userEmail: string;
   activeBrandKitId: string | null;
   onBrandKitsChange: (kits: SavedBrandKit[]) => void;
   onActivate: (kit: SavedBrandKit | null) => void;
-  workspaceId?: string;
+  workspaceId: string;
 }) {
   const [editingKit, setEditingKit] = useState<SavedBrandKit | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [operationError, setOperationError] = useState('');
 
-  const handleSave = (kit: SavedBrandKit) => {
-    const updated = upsertBrandKit(userEmail, kit, workspaceId);
-    onBrandKitsChange(updated);
-    setEditingKit(null);
-    setActiveBrandKitId(userEmail, kit.id, workspaceId);
+  const handleSave = async (kit: SavedBrandKit) => {
+    setOperationError('');
+    try {
+      let saved;
+      const existing = brandKits.find((candidate) => candidate.id === kit.id);
+      if (existing) {
+        saved = await brandKitsRepository.update(workspaceId, kit.id, { ...kit, isActive: true });
+      } else {
+        saved = await brandKitsRepository.create(workspaceId, {
+          businessName: kit.businessName, tagline: kit.tagline, industry: kit.industry,
+          primaryColor: kit.primaryColor, secondaryColor: kit.secondaryColor, accentColor: kit.accentColor,
+          fontStyle: kit.fontStyle, tone: kit.tone, visualStyle: kit.visualStyle, isActive: true,
+        });
+      }
+      if (kit.logoUrl?.startsWith('data:')) {
+        const blob = await (await fetch(kit.logoUrl)).blob();
+        const file = new File([blob], 'brand-logo.png', { type: blob.type || 'image/png' });
+        const asset = await assetsRepository.upload({ workspaceId, brandKitId: saved.id, bucket: 'brand-assets', kind: 'logo', file });
+        saved = await brandKitsRepository.update(workspaceId, saved.id, { logoPath: asset.storage_path, logoUrl: asset.signedUrl });
+      }
+      const updated = (await brandKitsRepository.list(workspaceId)) as SavedBrandKit[];
+      onBrandKitsChange(updated);
+      setEditingKit(null);
+      onActivate(saved as SavedBrandKit);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not save Brand Kit.';
+      setOperationError(message);
+      throw new Error(message);
+    }
+  };
+  const handleActivate = async (kit: SavedBrandKit) => {
+    for (const candidate of brandKits.filter((candidate) => candidate.id !== kit.id && candidate.isActive)) {
+      await brandKitsRepository.update(workspaceId, candidate.id, { isActive: false });
+    }
+    await brandKitsRepository.update(workspaceId, kit.id, { isActive: true });
+    onBrandKitsChange((await brandKitsRepository.list(workspaceId)) as SavedBrandKit[]);
     onActivate(kit);
   };
-  const handleActivate = (kit: SavedBrandKit) => {
-    setActiveBrandKitId(userEmail, kit.id, workspaceId);
-    onActivate(kit);
-  };
-  const handleDeactivate = () => {
-    setActiveBrandKitId(userEmail, null, workspaceId);
+  const handleDeactivate = async () => {
+    await Promise.all(brandKits.filter((kit) => kit.id === activeBrandKitId).map((kit) => brandKitsRepository.update(workspaceId, kit.id, { isActive: false })));
     onActivate(null);
   };
-  const handleDelete = (kitId: string) => {
-    const updated = deleteBrandKit(userEmail, kitId, workspaceId);
-    onBrandKitsChange(updated);
+  const handleDelete = async (kitId: string) => {
+    await brandKitsRepository.archive(workspaceId, kitId);
+    onBrandKitsChange((await brandKitsRepository.list(workspaceId)) as SavedBrandKit[]);
     setDeleteConfirm(null);
-    if (activeBrandKitId === kitId) { setActiveBrandKitId(userEmail, null, workspaceId); onActivate(null); }
+    if (activeBrandKitId === kitId) onActivate(null);
   };
 
   const activeKit = brandKits.find((k) => k.id === activeBrandKitId) ?? null;
   const canAdd = brandKits.length < MAX_BRAND_KITS;
   return (
     <div className="space-y-4">
+      {operationError && <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">{operationError}</p>}
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-base font-semibold text-white">Brand Kits</h3>
